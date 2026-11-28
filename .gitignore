@@ -1,0 +1,8 @@
+.DS_Store
+*.log
+*.pid
+*secret*
+setup-*
+private/
+node_modules/
+tests/photos/
