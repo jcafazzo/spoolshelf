@@ -6,6 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="SpoolShelf">
 <meta name="theme-color" content="#0f1115">
+<link rel="icon" href="data:,">
 <title>SpoolShelf v2: snap a spool</title>
 <style>
 :root{--bg:#0f1115;--bg2:#161a21;--card:#1c212b;--card2:#232936;--border:#2c3442;--text:#e8ecf3;--muted:#9aa5b5;--accent:#4fd1a5;--accent-dim:#2b7a5c;--warn:#ffb454;--danger:#ff6b6b;--info:#6cb8ff;--r:14px}
@@ -250,6 +251,7 @@ function matchScore(f,s){
   if(!f.material||!s.material||nz(f.material)!==nz(s.material)) return 0;
   const fc=nz(f.color), sc=nz(s.color); if(!fc||!sc) return 0;
   const colorHit = fc===sc||fc.includes(sc)||sc.includes(fc)||fc.split(' ').some(w=>w.length>2&&sc.split(' ').includes(w)); if(!colorHit) return 0;
+  if(f.diameter_mm&&s.diameter_mm&&Math.abs(+f.diameter_mm-+s.diameter_mm)>0.05) return 0;
   let score=2;
   if(f.finish&&s.finish){ if(nz(f.finish)===nz(s.finish)) score+=1; else return 0; }
   if(f.brand&&s.brand){ if(nz(f.brand)===nz(s.brand)) score+=2; else return 0; }
@@ -260,8 +262,8 @@ function matchScore(f,s){
 let ctx = null;
 function openReview({fields,existingId=null,thumb=null,confidence=null,edit=false}){
   const matches = edit ? [] : inventory.map(s=>({s,score:matchScore(fields,s)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,3);
-  ctx = {existingId: existingId || (matches[0]&&matches[0].s.id) || null, edit};
-  const sel = ctx.existingId;
+  ctx = {existingId: existingId || (matches[0]&&matches[0].score>=3&&matches[0].s.id) || null, edit, modelNotes: fields.notes||''};
+  const sel = ctx.existingId; 
   $('#review').hidden=false;
   $('#review').innerHTML = `<div class="card">
     <div class="row" style="margin-bottom:10px">${thumb?`<img class="thumb" src="${thumb}" alt="">`:''}
@@ -278,7 +280,7 @@ function openReview({fields,existingId=null,thumb=null,confidence=null,edit=fals
   const mb = $('#matchBox');
   if(!edit){
     mb.innerHTML = `<label style="margin-bottom:6px">${matches.length?'This looks like a spool you already have:':'No matching spool in your inventory.'}</label>`+
-      matches.map(m=>`<label class="match ${m.s.id===sel?'sel':''}"><input type="radio" name="tgt" value="${esc(m.s.id)}" ${m.s.id===sel?'checked':''}><span><b>Update:</b> ${esc(title(m.s))}${m.s.finish?' &middot; '+esc(m.s.finish):''}${m.s.slot?' &middot; '+esc(m.s.slot):''}<br><span class="hint">Only the filled-in fields above overwrite this row.</span></span></label>`).join('')+
+      matches.map(m=>`<label class="match ${m.s.id===sel?'sel':''}"><input type="radio" name="tgt" value="${esc(m.s.id)}" ${m.s.id===sel?'checked':''}><span><b>Update:</b> ${esc(title(m.s))}${m.score<3?' <span class="hint">(possible match: finish or brand not confirmed)</span>':''}${m.s.finish?' &middot; '+esc(m.s.finish):''}${m.s.slot?' &middot; '+esc(m.s.slot):''}<br><span class="hint">Only the filled-in fields above overwrite this row.</span></span></label>`).join('')+
       `<label class="match ${!sel?'sel':''}"><input type="radio" name="tgt" value="" ${!sel?'checked':''}><span><b>Add as a new spool</b></span></label>`;
     mb.addEventListener('change',()=>{ const v=(mb.querySelector('input:checked')||{}).value||null; ctx.existingId=v; mb.querySelectorAll('.match').forEach(l=>l.classList.toggle('sel',l.querySelector('input').checked)); $('#btnSave').textContent=v?'Update row':'Add new row'; });
     $('#btnSave').textContent = sel?'Update row':'Add new row';
@@ -293,7 +295,8 @@ async function saveReview(){
   document.querySelectorAll('#review [data-f]').forEach(el=>{ const k=el.dataset.f; const v=el.value.trim(); spool[k]=NUM[k]?num(v):v; });
   if(ctx.existingId){ spool.id=ctx.existingId;
     // updating: don't blank existing data with empty fields
-    if(!ctx.edit) for(const k of FIELDS) if(spool[k]===''||spool[k]==null) delete spool[k]; }
+    if(!ctx.edit){ for(const k of FIELDS) if(spool[k]===''||spool[k]==null) delete spool[k];
+      if(spool.notes===ctx.modelNotes) delete spool.notes; } }
   try{
     const res = await upsert(spool);
     $('#review').hidden=true; toast(res.mode==='updated'?'Row updated':'New spool added','ok'); await loadInventory();
