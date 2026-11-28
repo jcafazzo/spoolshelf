@@ -45,7 +45,8 @@ function authOk(req) {
 // Failed-auth throttle (per client address as seen via the tunnel headers).
 const fails = new Map();
 function clientKey(req) {
-  return (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '?').split(',')[0].trim();
+  // the tunnel appends the real client address as the LAST entry; earlier entries are client-supplied
+  return (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '?').split(',').pop().trim();
 }
 function throttled(key) {
   const now = Date.now();

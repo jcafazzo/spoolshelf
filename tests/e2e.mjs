@@ -68,11 +68,13 @@ try {
     if (got) for (const [k, v] of Object.entries(exp)) { const g = String(got[k] ?? ''); checks[k] = new RegExp('^(' + String(v) + ')$', 'i').test(g) || (typeof v === 'string' && v && g.toLowerCase().includes(v.toLowerCase())) ; }
     console.log(`\n=== ${f}: ${got ? 'read' : 'FAILED ' + err} in ${secs.toFixed(1)} s`); if (got) { console.log(JSON.stringify(got, null, 1)); console.log('vs expected:', JSON.stringify(checks)); }
     results.push({ f, secs, ok: !!got, checks, got });
+    if (got && process.env.SHOTS) { const sh = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(process.env.SHOTS, 'review-' + f.replace(/\.\w+$/, '') + '.png'), Buffer.from(sh.result.data, 'base64')); }
     if (got && f === 'scale-synthetic.jpg') { // save through the real UI: should update the matching row
       await ev('document.querySelector("#btnSave").click()'); await sleep(2500);
       const row = data.find(r => r[0] === 'sp-seed-05'); console.log('sheet row sp-seed-05 after save:', JSON.stringify(row));
     }
     if (got && f === 'sting3d-orange.jpg') { await ev('document.querySelector("#btnSave").click()'); await sleep(2500); console.log('sheet rows after add:', data.length - 1, '| last row:', JSON.stringify(data[data.length - 1])); }
   }
+  if (process.env.SHOTS) { await ev('window.scrollTo(0,0);document.querySelector("#review").hidden=true'); await sleep(500); const sh = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(process.env.SHOTS, 'list.png'), Buffer.from(sh.result.data, 'base64')); }
   console.log('\nlist now shows', await ev('document.querySelectorAll(".spool").length'), 'spools');
 } finally { ws.close(); chrome.kill(); mock.close(); try { fs.rmSync(prof, { recursive: true, force: true }); } catch {} }

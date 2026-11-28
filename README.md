@@ -68,3 +68,9 @@ The proxy does not start by itself after a reboot or logout: run `scripts/start.
 - Tailscale Funnel only serves ports 443, 8443 and 10000; this uses 10000 so the existing entries are untouched. The URL is stable (your tailnet hostname); a Cloudflare quick tunnel would change on every restart.
 - Typical scan time with Inkling at low effort is 15–30 s. Inkling always "thinks", so keep `max_tokens` at 2000 or more.
 - Sheet columns: `id, brand, material, color, finish, diameter_mm, net_weight_g, remaining_g, slot, printer_label, notes, updated_at`. You can edit the Sheet by hand; keep the header row and give every row an `id`.
+
+## Tests
+
+- `node tests/test-codegs.mjs`: runs `Code.gs` against an in-memory sheet (add, update, bad input).
+- `/opt/homebrew/opt/node@22/bin/node tests/e2e.mjs tests/photos` (on the Mac, with the proxy running): headless Chrome opens the hosted page, feeds it the photos in `tests/photos/`, and goes through the real tunnel, proxy and Inkling. Saving goes to a local mock of the Apps Script that runs the real `Code.gs`. Set `SHOTS=/some/dir` to save screenshots. (The test launches Chrome with web-security off only because the tunnel hostname resolves to the Mac itself when tested from the Mac; a phone does not need that.)
+- The test photos are not in the repo (`tests/photos/` is git-ignored). Three are CC-licensed Wikimedia Commons images, one is a generated image of a spool on a scale.

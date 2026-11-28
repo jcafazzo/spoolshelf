@@ -45,7 +45,7 @@ textarea{min-height:56px;resize:vertical}
 .actions{display:flex;gap:8px;margin-top:12px}.actions .primary{flex:1}
 .spin{display:inline-block;width:18px;height:18px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:s 1s linear infinite;vertical-align:-3px;margin-right:8px}
 @keyframes s{to{transform:rotate(360deg)}}
-.toast{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 14px);background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.5);z-index:50}
+.toast{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 10px);background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.5);z-index:50}
 .toast.err{border-color:#7a3030}.toast.ok{border-color:var(--accent-dim)}
 .search{margin:6px 0 10px}
 .spool{display:flex;gap:12px;align-items:center;padding:12px;background:var(--card);border:1px solid var(--border);border-radius:var(--r);margin-bottom:8px}
@@ -172,7 +172,7 @@ async function upsert(spool){
 }
 
 // ---------- inventory list ----------
-const COLORS = {white:'#f2f2f2',black:'#1a1a1a',red:'#d83a34',orange:'#f08a24',yellow:'#f2d33b',green:'#3fae52',blue:'#2f6fd6',purple:'#8a4fc9',pink:'#ec7fb0',grey:'#8c9199',gray:'#8c9199',silver:'#c0c4cc',gold:'#d4af37',bronze:'#b0723a',copper:'#b8643c',brown:'#7a4a2b',wood:'#a9794a',beige:'#d9c6a0',cyan:'#2fbfd0',teal:'#2a9d8f',clear:'#dfe9ee',transparent:'#dfe9ee',natural:'#e5dcc3'};
+const COLORS = {bronze:'#b0723a',copper:'#b8643c',silver:'#c0c4cc',gold:'#d4af37',white:'#f2f2f2',black:'#1a1a1a',red:'#d83a34',orange:'#f08a24',yellow:'#f2d33b',green:'#3fae52',blue:'#2f6fd6',purple:'#8a4fc9',pink:'#ec7fb0',grey:'#8c9199',gray:'#8c9199',brown:'#7a4a2b',wood:'#a9794a',beige:'#d9c6a0',cyan:'#2fbfd0',teal:'#2a9d8f',clear:'#dfe9ee',transparent:'#dfe9ee',natural:'#e5dcc3'};
 function swatch(color){ const c=(color||'').toLowerCase(); for(const k of Object.keys(COLORS)) if(c.includes(k)) return COLORS[k]; return '#58606e'; }
 function title(s){ return [s.brand,s.material,s.color].filter(Boolean).join(' ') || '(unnamed spool)'; }
 function renderList(){
