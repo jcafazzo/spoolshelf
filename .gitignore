@@ -6,3 +6,5 @@ setup-*
 private/
 node_modules/
 tests/photos/
+backups/
+tests/joe-rows.json

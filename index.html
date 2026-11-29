@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-title" content="SpoolShelf">
 <meta name="theme-color" content="#0f1115">
 <link rel="icon" href="data:,">
-<title>SpoolShelf v2: snap a spool</title>
+<title>SpoolShelf v3: weigh and scan filament</title>
 <style>
 :root{--bg:#0f1115;--bg2:#161a21;--card:#1c212b;--card2:#232936;--border:#2c3442;--text:#e8ecf3;--muted:#9aa5b5;--accent:#4fd1a5;--accent-dim:#2b7a5c;--warn:#ffb454;--danger:#ff6b6b;--info:#6cb8ff;--r:14px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -15,338 +15,497 @@ html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-u
 body{padding:env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 24px)}
 .wrap{max-width:720px;margin:0 auto;padding:14px}
 header{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-bottom:12px}
-h1{font-size:20px;margin:0;letter-spacing:.2px}
-h1 small{color:var(--muted);font-weight:500;font-size:13px;margin-left:6px}
-.pills{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+h1{font-size:20px;margin:0}h1 small{color:var(--muted);font-weight:500;font-size:13px;margin-left:6px}
+.pills{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
 .pill{font-size:12px;padding:4px 9px;border-radius:99px;background:var(--card);border:1px solid var(--border);color:var(--muted);white-space:nowrap}
 .pill.ok{color:var(--accent);border-color:var(--accent-dim)}.pill.bad{color:var(--danger);border-color:#7a3030}.pill.warn{color:var(--warn);border-color:#7a5a20}
-button,.btn{font:inherit;border:0;border-radius:12px;padding:12px 16px;background:var(--card2);color:var(--text);cursor:pointer;border:1px solid var(--border)}
+button,.btn{font:inherit;border-radius:12px;padding:12px 16px;background:var(--card2);color:var(--text);cursor:pointer;border:1px solid var(--border)}
 button.primary,.btn.primary{background:var(--accent);color:#06241a;font-weight:700;border-color:var(--accent)}
-button.ghost{background:transparent}button.danger{color:var(--danger)}
+button.ghost{background:transparent}button.danger{color:var(--danger);border-color:#7a3030}button.sm{padding:7px 11px;font-size:14px;border-radius:10px}
 button:disabled{opacity:.5}
-.scanbar{display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:14px}
+.scanbar{display:grid;grid-template-columns:1fr auto auto;gap:8px;margin-bottom:12px}
 .scanbar .btn{display:flex;align-items:center;justify-content:center;gap:8px;font-size:17px;padding:16px}
-input[type=file]{display:none}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:14px;margin-bottom:12px}
-.card h2{font-size:15px;margin:0 0 10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.6px}
-.row{display:flex;gap:10px;align-items:center}
+.banner{background:#2a2414;border:1px solid #7a5a20;color:#ffd9a0;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14px}
+.banner.info{background:#13222f;border-color:#2f4f73;color:#bcdcff}.banner button{margin-top:8px}
+.row{display:flex;gap:10px;align-items:center}.row.wrap2{flex-wrap:wrap}
 .thumb{width:84px;height:84px;object-fit:cover;border-radius:10px;border:1px solid var(--border);flex:none;background:#000}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.grid .full{grid-column:1/-1}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid .full{grid-column:1/-1}
 label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
-input[type=text],input[type=number],input[type=url],input[type=password],select,textarea{width:100%;font:inherit;font-size:16px;padding:10px 11px;border-radius:10px;border:1px solid var(--border);background:var(--bg2);color:var(--text)}
+input[type=text],input[type=number],input[type=url],input[type=password],input[type=search],select,textarea{width:100%;font:inherit;font-size:16px;padding:10px 11px;border-radius:10px;border:1px solid var(--border);background:var(--bg2);color:var(--text)}
 textarea{min-height:56px;resize:vertical}
-.hint{color:var(--muted);font-size:13px}
-.conf{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--border)}
-.conf.high{color:var(--accent)}.conf.medium{color:var(--warn)}.conf.low{color:var(--danger)}
+.hint{color:var(--muted);font-size:13px}.hint b{color:var(--text)}
+.sect{margin:16px 0 8px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;font-weight:600;display:flex;justify-content:space-between;align-items:center}
+.conf{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--border)}.conf.high{color:var(--accent)}.conf.medium{color:var(--warn)}.conf.low{color:var(--danger)}
 .match{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--border);border-radius:10px;margin-bottom:8px;background:var(--bg2)}
-.match input{margin-top:4px;accent-color:var(--accent);width:20px;height:20px;flex:none}
-.match.sel{border-color:var(--accent)}
-.actions{display:flex;gap:8px;margin-top:12px}.actions .primary{flex:1}
+.match input{margin-top:4px;accent-color:var(--accent);width:20px;height:20px;flex:none}.match.sel{border-color:var(--accent)}
+.actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.actions .primary{flex:1;min-width:140px}
 .spin{display:inline-block;width:18px;height:18px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:s 1s linear infinite;vertical-align:-3px;margin-right:8px}
 @keyframes s{to{transform:rotate(360deg)}}
-.toast{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 10px);background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.5);z-index:50}
+.toast{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 10px);background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.5);z-index:2000}
 .toast.err{border-color:#7a3030}.toast.ok{border-color:var(--accent-dim)}
-.search{margin:6px 0 10px}
-.spool{display:flex;gap:12px;align-items:center;padding:12px;background:var(--card);border:1px solid var(--border);border-radius:var(--r);margin-bottom:8px}
+.spool{display:flex;gap:12px;align-items:center;padding:12px;background:var(--card);border:1px solid var(--border);border-radius:var(--r);margin-bottom:8px;cursor:pointer}
 .sw{width:38px;height:38px;border-radius:50%;flex:none;border:2px solid rgba(255,255,255,.18);box-shadow:inset 0 0 8px rgba(0,0,0,.4)}
 .sw.silk{background-image:linear-gradient(135deg,rgba(255,255,255,.55),rgba(255,255,255,0) 45%,rgba(0,0,0,.25))}
-.sp-main{flex:1;min-width:0}
-.sp-title{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-main{flex:1;min-width:0}.sp-title{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}
 .chip{font-size:11px;padding:2px 7px;border-radius:99px;background:var(--card2);color:var(--muted);border:1px solid var(--border)}
-.chip.slot{color:var(--info);border-color:#2f4f73}
-.bar{height:6px;border-radius:4px;background:var(--bg2);margin-top:7px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--accent)}
-.bar.low>i{background:var(--warn)}
-.sp-wt{font-size:13px;color:var(--muted);text-align:right;flex:none}
-dialog{border:1px solid var(--border);border-radius:var(--r);background:var(--card);color:var(--text);padding:16px;width:min(560px,94vw);max-height:90vh}
-dialog::backdrop{background:rgba(0,0,0,.6)}
+.chip.slot{color:var(--info);border-color:#2f4f73}.chip.warn{color:var(--warn);border-color:#7a5a20}
+.bar{height:6px;border-radius:4px;background:var(--bg2);margin-top:7px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--accent)}.bar.low>i{background:var(--warn)}.bar.crit>i{background:var(--danger)}
+.sp-wt{font-size:13px;color:var(--muted);text-align:right;flex:none;min-width:70px}.sp-wt b{display:block;color:var(--text);font-size:16px}
+dialog{border:1px solid var(--border);border-radius:var(--r);background:var(--card);color:var(--text);padding:16px;width:min(620px,96vw);max-height:92vh;overflow:auto}
+dialog::backdrop{background:rgba(0,0,0,.65)}
 .empty{text-align:center;color:var(--muted);padding:28px 8px}
-.sec{margin-top:16px;display:flex;justify-content:space-between;align-items:center}
-.sec h2{margin:0;font-size:15px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
+.calc{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:12px;margin-top:10px}
+.calc .big{display:flex;gap:16px;flex-wrap:wrap}.calc .big div{min-width:90px}.calc .big b{display:block;font-size:22px}.calc .big span{font-size:12px;color:var(--muted)}
+.warnbox{color:var(--warn);font-size:13px;margin-top:8px}
+.hist{font-size:14px;width:100%;border-collapse:collapse}.hist td,.hist th{padding:6px 4px;border-bottom:1px solid var(--border);text-align:right}.hist td:first-child,.hist th:first-child{text-align:left}.hist th{font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}.tbl td,.tbl th{padding:5px 3px;border-bottom:1px solid var(--border);vertical-align:middle}.tbl input[type=number]{padding:6px;width:72px;font-size:14px}#dlgMig .tbl{font-size:13px}#dlgMig .tbl input[type=number]{width:52px;padding:5px 4px;font-size:13px}#dlgMig .tbl td,#dlgMig .tbl th{padding:5px 2px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}.seg label{display:flex;align-items:center;gap:6px;margin:0;padding:8px 11px;border:1px solid var(--border);border-radius:10px;background:var(--bg2);color:var(--text);font-size:14px}
 a{color:var(--info)}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <h1>SpoolShelf <small>v2 &middot; Inkling vision</small></h1>
-    <div class="pills"><span id="pillAI" class="pill">AI: ?</span><span id="pillDB" class="pill">Sheet: ?</span><button class="ghost" id="btnSettings" style="padding:4px 10px;font-size:14px" aria-label="Settings">&#9881;&#65039;</button></div>
+    <h1>SpoolShelf <small>v3 &middot; weigh &amp; scan</small></h1>
+    <div class="pills"><span id="pillAI" class="pill">AI: ?</span><span id="pillDB" class="pill">Sheet: ?</span><button class="ghost sm" id="btnSettings" aria-label="Settings">&#9881;&#65039;</button></div>
   </header>
-
+  <div id="banners"></div>
   <div class="scanbar">
     <label class="btn primary" for="photo">&#128247;&nbsp;Scan a spool</label>
-    <button id="btnManual">+ Manual</button>
+    <button id="btnManual">+ New</button>
+    <button id="btnSort" title="Sort order">&#8645;</button>
     <input id="photo" type="file" accept="image/*">
   </div>
-
   <div id="busy" class="card" hidden></div>
-  <div id="review" hidden></div>
-
-  <div class="sec"><h2>Inventory <span id="count" class="hint"></span></h2><button class="ghost" id="btnRefresh" style="padding:6px 12px">&#8635; Refresh</button></div>
-  <input class="search" id="q" type="text" placeholder="Filter: brand, colour, material, slot..." autocomplete="off">
+  <div class="sect"><span>Inventory <span id="count"></span></span><button class="ghost sm" id="btnRefresh">&#8635; Refresh</button></div>
+  <input id="q" type="search" placeholder="Filter: brand, colour, material, slot..." autocomplete="off" style="margin-bottom:10px">
+  <div id="summary" class="hint" style="margin-bottom:8px"></div>
   <div id="list"></div>
   <p class="hint" id="foot"></p>
+  <p class="hint" id="attrib" style="font-size:11px"></p>
 </div>
 
+<input id="scalePhoto" type="file" accept="image/*">
+
+<dialog id="dlgEdit"></dialog>
+<dialog id="dlgMove"></dialog>
+<dialog id="dlgMig"></dialog>
 <dialog id="dlg">
   <h2 style="margin:0 0 4px">Settings</h2>
-  <p class="hint" style="margin-top:0">Stored only in this browser. Scan the setup QR on your Mac once, or paste the values below.</p>
+  <p class="hint" style="margin-top:0">Stored only in this browser. Scan the setup QR once, or paste the values.</p>
   <div class="grid">
     <div class="full"><label>AI proxy URL (your Mac's tunnel)</label><input type="url" id="sProxy" placeholder="https://your-mac.ts.net:10000" autocapitalize="off" autocorrect="off"></div>
     <div class="full"><label>AI proxy secret</label><input type="password" id="sKey" autocomplete="off" autocapitalize="off" autocorrect="off"></div>
-    <div class="full"><label>Google Sheet web app URL (Apps Script /exec). Leave empty to use this device only</label><input type="url" id="sSheet" placeholder="https://script.google.com/macros/s/.../exec" autocapitalize="off" autocorrect="off"></div>
-    <div><label>Empty spool weight (g), subtracted from scale readings</label><input type="number" id="sTare" min="0" step="1" inputmode="numeric"></div>
-    <div><label>Model effort</label><select id="sEffort"><option value="low">low (default)</option><option value="minimal">minimal (faster)</option></select></div>
+    <div class="full"><label>Google Sheet web app URL (Apps Script /exec)</label><input type="url" id="sSheet" placeholder="https://script.google.com/macros/s/.../exec" autocapitalize="off" autocorrect="off"></div>
+    <div class="full"><label>Model effort</label><select id="sEffort"><option value="low">low (default)</option><option value="minimal">minimal (faster)</option></select></div>
   </div>
   <div id="testOut" class="hint" style="margin-top:10px;min-height:20px"></div>
   <div class="actions"><button id="sTest">Test connection</button><button class="primary" id="sSave">Save</button><button class="ghost" id="sClose">Close</button></div>
-  <p class="hint" style="margin-top:14px"><button class="ghost danger" id="sReset" style="padding:6px 10px">Forget settings on this device</button></p>
+  <p class="hint" style="margin-top:14px"><button class="ghost danger sm" id="sReset">Forget settings on this device</button></p>
 </dialog>
 
+<script src="lib.js?v=3"></script>
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
-const FIELDS = ['brand','material','color','finish','diameter_mm','net_weight_g','remaining_g','slot','printer_label','notes'];
-const LABELS = {brand:'Brand',material:'Material',color:'Colour',finish:'Finish',diameter_mm:'Diameter (mm)',net_weight_g:'Net weight (g)',remaining_g:'Remaining (g)',slot:'Printer slot',printer_label:'Label / product name',notes:'Notes'};
-const NUM = {diameter_mm:1,net_weight_g:1,remaining_g:1};
-const SEED = [
- ['PETG-CF','','Carbon fibre',1.75,'','','',''],['PLA','White','Silk',1.75,'','','',''],['PLA','Bronze (Red Copper)','Silk',1.75,'','CANVAS 4','Elegoo PLA Red Copper','Elegoo'],
- ['PLA','Wood','Wood',1.75,'','','',''],['PLA','Silver','Silk',1.75,'','','',''],['PLA','Red','Basic',1.75,'','','',''],['PLA','Black','Matte',1.75,'','','','']
-].map((r,i)=>({id:'local-seed-'+(i+1),brand:r[7],material:r[0],color:r[1],finish:r[2],diameter_mm:r[3],net_weight_g:r[4],remaining_g:'',slot:r[5],printer_label:r[6],notes:'',updated_at:''}));
-
-// ---------- settings ----------
-const S = {
-  get(){ try{ return JSON.parse(localStorage.getItem('spoolshelf.v2')||'{}'); }catch{ return {}; } },
-  set(o){ localStorage.setItem('spoolshelf.v2', JSON.stringify(o)); },
-};
-let cfg = S.get();
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = SS.num, round = SS.round;
+const LS = { get(k, d){ try{ return JSON.parse(localStorage.getItem(k)) ?? d; }catch{ return d; } }, set(k, v){ localStorage.setItem(k, JSON.stringify(v)); } };
+let cfg = LS.get('spoolshelf.v2', {});
 const cleanUrl = u => (u||'').trim().replace(/\/+$/,'');
-
-// One-time setup from a QR / link: #setup=<base64url json>. The fragment never leaves the browser.
-(function consumeSetup(){
-  const m = /[#&]setup=([A-Za-z0-9_-]+)/.exec(location.hash); if(!m) return;
-  try{
-    const o = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')))));
-    cfg = {...cfg, proxy:o.p||cfg.proxy, key:o.k||cfg.key, sheet:o.s||cfg.sheet}; S.set(cfg);
-    history.replaceState(null,'',location.pathname+location.search);
-    setTimeout(()=>toast('Setup saved on this device','ok'),300);
-  }catch(e){ console.warn('bad setup link', e); }
-})();
-
-// ---------- ui helpers ----------
-function toast(msg,kind='',ms=3500){ document.querySelectorAll('.toast').forEach(t=>t.remove()); const t=document.createElement('div'); t.className='toast '+kind; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),ms); }
-const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function pill(el,text,kind){ el.textContent=text; el.className='pill '+(kind||''); }
-
-// ---------- inventory backend: Google Sheet (Apps Script) or this device ----------
-let inventory = [];
 const sheetMode = () => !!cleanUrl(cfg.sheet);
-async function loadInventory(){
-  if(sheetMode()){
-    try{
-      const r = await fetch(cleanUrl(cfg.sheet)+'?action=list',{cache:'no-store'});
-      const j = await r.json(); if(!j.ok) throw new Error(j.error||'sheet error');
-      inventory = j.rows; localStorage.setItem('spoolshelf.v2.cache', JSON.stringify(inventory));
-      pill($('#pillDB'),'Sheet: live','ok');
-    }catch(e){
-      inventory = JSON.parse(localStorage.getItem('spoolshelf.v2.cache')||'[]');
-      pill($('#pillDB'),'Sheet: offline (cached)','bad'); toast('Could not reach the Sheet: showing the cached list','err',5000);
-    }
-  }else{
-    inventory = JSON.parse(localStorage.getItem('spoolshelf.v2.local')||'null') || SEED;
-    pill($('#pillDB'),'Sheet: not connected (this device only)','warn');
+
+// One-time setup from a QR/link: #setup=<base64url json>. The fragment never leaves the browser.
+(function(){ const m=/[#&]setup=([A-Za-z0-9_-]+)/.exec(location.hash); if(!m) return;
+  try{ const o=JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g,'+').replace(/_/g,'/'))))); cfg={...cfg,proxy:o.p||cfg.proxy,key:o.k||cfg.key,sheet:o.s||cfg.sheet}; LS.set('spoolshelf.v2',cfg); history.replaceState(null,'',location.pathname+location.search); setTimeout(()=>toast('Setup saved on this device','ok'),300); }catch(e){} })();
+
+function toast(msg, kind='', ms=3500){ document.querySelectorAll('.toast').forEach(t=>t.remove()); const t=document.createElement('div'); t.className='toast '+kind; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),ms); }
+function pill(el,text,kind){ el.textContent=text; el.className='pill '+(kind||''); }
+const rid = p => p + Array.from(crypto.getRandomValues(new Uint8Array(4))).map(b=>b.toString(16).padStart(2,'0')).join('');
+const fmtDate = iso => { const d=new Date(iso); return isNaN(d)?'':d.toLocaleDateString(undefined,{month:'short',day:'numeric'}); };
+
+// ---------- state ----------
+let rows = [], weighings = [], cap = {v:0}, planCache = [];
+let OV = LS.get('ss3.overlay', {extras:{},hist:{},hidden:[]});
+const saveOV = () => LS.set('ss3.overlay', OV);
+const NEW_COLS = ['tare_g','tare_source','spool_type','packaging_g','gross_g','remaining_pct','remaining_m','last_weighed_at','density','migrated_v3'];
+
+// ---------- sheet API ----------
+async function apiGet(params){ const r = await fetch(cleanUrl(cfg.sheet)+'?'+new URLSearchParams(params), {cache:'no-store'}); return r.json(); }
+async function apiPost(body){ const r = await fetch(cleanUrl(cfg.sheet), {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(body)}); const j = await r.json(); if(!j.ok) throw new Error(j.error||'Sheet error'); return j; }
+
+async function loadAll(){
+  if(!sheetMode()){ rows=[]; weighings=[]; cap={v:0}; pill($('#pillDB'),'Sheet: not connected','warn'); render(); return; }
+  try{
+    const j = await apiGet({action:'list'}); if(!j.ok) throw new Error(j.error||'sheet error');
+    cap.v = j.version || 2; rows = j.rows;
+    if(cap.v >= 3){ const w = await apiGet({action:'weighings'}); weighings = w.ok ? w.weighings : []; }
+    else { weighings = Object.entries(OV.hist||{}).flatMap(([id,l]) => l.map(w => ({...w, spool_id:id}))); rows = rows.map(r => ({...r, ...(OV.extras[r.id]||{})})); }
+    LS.set('ss3.cache', {rows, weighings, v:cap.v});
+    pill($('#pillDB'), cap.v>=3 ? 'Sheet: live' : 'Sheet: live (old script)', cap.v>=3 ? 'ok' : 'warn');
+  }catch(e){
+    const c = LS.get('ss3.cache', {rows:[],weighings:[],v:0}); rows=c.rows; weighings=c.weighings; cap.v=c.v;
+    pill($('#pillDB'),'Sheet: offline (cached)','bad'); toast('Could not reach the Sheet: showing the cached list','err',5000);
   }
-  renderList();
-}
-async function upsert(spool){
-  if(sheetMode()){
-    const r = await fetch(cleanUrl(cfg.sheet),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'upsert',spool})});
-    const j = await r.json(); if(!j.ok) throw new Error(j.error||'sheet error'); return j;
-  }
-  const inv = JSON.parse(localStorage.getItem('spoolshelf.v2.local')||'null') || SEED.map(x=>({...x}));
-  const i = spool.id ? inv.findIndex(x=>x.id===spool.id) : -1;
-  if(i>=0){ inv[i] = {...inv[i], ...spool, updated_at:new Date().toISOString()}; localStorage.setItem('spoolshelf.v2.local',JSON.stringify(inv)); return {ok:true,mode:'updated',id:inv[i].id}; }
-  const id = 'local-'+Math.random().toString(36).slice(2,9);
-  inv.push({id, ...spool, updated_at:new Date().toISOString()}); localStorage.setItem('spoolshelf.v2.local',JSON.stringify(inv)); return {ok:true,mode:'added',id};
+  rows = rows.filter(r => !(OV.hidden||[]).includes(r.id));
+  render();
 }
 
-// ---------- inventory list ----------
-const COLORS = {bronze:'#b0723a',copper:'#b8643c',silver:'#c0c4cc',gold:'#d4af37',white:'#f2f2f2',black:'#1a1a1a',red:'#d83a34',orange:'#f08a24',yellow:'#f2d33b',green:'#3fae52',blue:'#2f6fd6',purple:'#8a4fc9',pink:'#ec7fb0',grey:'#8c9199',gray:'#8c9199',brown:'#7a4a2b',wood:'#a9794a',beige:'#d9c6a0',cyan:'#2fbfd0',teal:'#2a9d8f',clear:'#dfe9ee',transparent:'#dfe9ee',natural:'#e5dcc3'};
-function swatch(color){ const c=(color||'').toLowerCase(); for(const k of Object.keys(COLORS)) if(c.includes(k)) return COLORS[k]; return '#58606e'; }
-function title(s){ return [s.brand,s.material,s.color].filter(Boolean).join(' ') || '(unnamed spool)'; }
-function renderList(){
+// ---------- derived state ----------
+const isWeighed = r => r.gross_g !== '' && r.gross_g != null && r.remaining_g !== '' && r.remaining_g != null;
+const wOf = id => weighings.filter(w => String(w.spool_id)===String(id)).sort((a,b)=>String(a.ts).localeCompare(String(b.ts)));
+function title(s){ return [SS.canonBrand(s.brand).name, SS.normMaterial(s.material)||s.material, s.color].filter(Boolean).join(' ') || '(unnamed spool)'; }
+const COLORS = {bronze:'#b0723a',copper:'#b8643c',silver:'#c0c4cc',gold:'#d4af37',white:'#f2f2f2',black:'#1a1a1a',red:'#d83a34',orange:'#f08a24',yellow:'#f2d33b',green:'#3fae52',teal:'#2a9d8f',cyan:'#2fbfd0',blue:'#2f6fd6',navy:'#1d3a7a',purple:'#8a4fc9',pink:'#ec7fb0',grey:'#8c9199',gray:'#8c9199',space:'#6b7078',brown:'#7a4a2b',wood:'#a9794a',pine:'#c9a56a',beige:'#d9c6a0',clear:'#dfe9ee',transparent:'#dfe9ee',translucent:'#dfe9ee',natural:'#e5dcc3'};
+function swatch(c){ const k=(c||'').toLowerCase(); for(const n of Object.keys(COLORS)) if(k.includes(n)) return COLORS[n]; return '#58606e'; }
+function statusOf(r){
+  if(isWeighed(r)){ const pct = num(r.remaining_pct)!==''?num(r.remaining_pct):(num(r.net_weight_g)?round(+r.remaining_g/+r.net_weight_g*100,0):null); return {kind:'v3', net:+r.remaining_g, pct, m:num(r.remaining_m)}; }
+  const p = cap.v>=3 ? SS.legacyPlan(r) : null;
+  if(p) return {kind:'legacy', net:p.calc.net, pct:p.calc.pct, m:p.calc.metres, plan:p};
+  return {kind:'none'};
+}
+
+// ---------- render list ----------
+let sortMode = LS.get('ss3.sort','added');
+function render(){
   const q = $('#q').value.trim().toLowerCase();
-  const rows = inventory.filter(s=>!q||FIELDS.concat(['id']).some(k=>String(s[k]??'').toLowerCase().includes(q)));
-  $('#count').textContent = `(${rows.length}${rows.length!==inventory.length?' of '+inventory.length:''})`;
-  $('#list').innerHTML = rows.length ? rows.map(s=>{
-    const net=+s.net_weight_g||0, rem=s.remaining_g===''||s.remaining_g==null?null:+s.remaining_g;
-    const pct = (net&&rem!=null)? Math.max(0,Math.min(100,Math.round(rem/net*100))):null;
+  let list = rows.filter(s => !q || Object.values(s).some(v => String(v??'').toLowerCase().includes(q)) );
+  const st = new Map(list.map(s => [s.id, statusOf(s)]));
+  if(sortMode==='low') list.sort((a,b)=> (st.get(a.id).pct??999)-(st.get(b.id).pct??999));
+  else if(sortMode==='brand') list.sort((a,b)=> title(a).localeCompare(title(b)));
+  $('#count').textContent = `(${list.length}${list.length!==rows.length?' of '+rows.length:''})`;
+  let tot=0, nW=0, nLeg=0; rows.forEach(r=>{ const s=statusOf(r); if(s.kind==='v3'){ tot+=s.net; nW++; } else if(s.kind==='legacy') nLeg++; });
+  $('#summary').innerHTML = rows.length ? `<b>${round(tot/1000,2)} kg</b> of filament on ${nW} weighed spool${nW===1?'':'s'}${nLeg?` &middot; ${nLeg} with old readings to convert`:''}` : '';
+  $('#list').innerHTML = list.length ? list.map(s=>{
+    const x = st.get(s.id), low = x.pct!=null && x.pct<20, crit = x.pct!=null && x.pct<8;
+    const right = x.kind==='none' ? `<b>${s.net_weight_g?esc(s.net_weight_g)+' g':'?'}</b>not weighed` : `<b>${x.kind==='legacy'?'~':''}${round(x.net)} g</b>${x.pct!=null?x.pct+'%':''}${x.m?' &middot; '+round(x.m)+' m':''}`;
     return `<div class="spool" data-id="${esc(s.id)}"><div class="sw ${/silk/i.test(s.finish)?'silk':''}" style="background-color:${swatch(s.color)}"></div>
       <div class="sp-main"><div class="sp-title">${esc(title(s))}</div>
-      <div class="chips">${s.finish?`<span class="chip">${esc(s.finish)}</span>`:''}${s.diameter_mm?`<span class="chip">${esc(s.diameter_mm)} mm</span>`:''}${s.slot?`<span class="chip slot">${esc(s.slot)}</span>`:''}${s.printer_label?`<span class="chip">${esc(s.printer_label)}</span>`:''}</div>
-      ${pct!=null?`<div class="bar ${pct<20?'low':''}"><i style="width:${pct}%"></i></div>`:''}</div>
-      <div class="sp-wt">${rem!=null?esc(rem)+' g':(net?esc(net)+' g':'')}${pct!=null?`<br>${pct}%`:''}</div></div>`;
-  }).join('') : `<div class="empty">No spools yet. Tap <b>Scan a spool</b>.</div>`;
-  $('#foot').textContent = sheetMode() ? 'Synced with your Google Sheet.' : 'Not connected to a Google Sheet yet: spools are saved on this device only (open Settings).';
+      <div class="chips">${s.finish?`<span class="chip">${esc(SS.normFinish(s.finish))}</span>`:''}${s.diameter_mm?`<span class="chip">${esc(s.diameter_mm)} mm</span>`:''}${s.net_weight_g?`<span class="chip">${esc(s.net_weight_g)} g spool</span>`:''}${s.slot?`<span class="chip slot">${esc(s.slot)}</span>`:''}${x.kind==='legacy'?'<span class="chip warn">old reading</span>':''}</div>
+      ${x.pct!=null?`<div class="bar ${crit?'crit':low?'low':''}"><i style="width:${Math.max(2,Math.min(100,x.pct))}%"></i></div>`:''}</div>
+      <div class="sp-wt">${right}</div></div>`;
+  }).join('') : `<div class="empty">${sheetMode()?'No spools yet. Tap <b>Scan a spool</b>.':'Connect your Google Sheet in Settings (gear) to see your spools.'}</div>`;
+  $('#foot').textContent = sheetMode() ? (cap.v>=3?'Synced with your Google Sheet.':'Connected to the Sheet with the old script: new features stay on this device until the script is updated.') : '';
+  banners();
 }
-$('#list').addEventListener('click',e=>{ const el=e.target.closest('.spool'); if(!el) return; const s=inventory.find(x=>String(x.id)===el.dataset.id); if(s) openReview({fields:s,existingId:s.id,thumb:null,edit:true}); });
-$('#q').addEventListener('input',renderList);
-$('#btnRefresh').onclick=()=>loadInventory();
+function banners(){
+  const b=[]; 
+  if(sheetMode() && cap.v>0 && cap.v<3) b.push(`<div class="banner">Your Sheet script is still the old version. Weighings, spool weights and history work, but are saved <b>on this device only</b>, and deleting or merging spools needs the update (README: <i>Update the Apps Script</i>, about a minute).</div>`);
+  if(cap.v>=3){ const n=rows.filter(r=>SS.legacyPlan(r)).length; if(n) b.push(`<div class="banner info">${n} spool${n===1?' has':'s have'} a scale reading from before v3 (saved as &ldquo;remaining&rdquo; but it was the weight <i>with</i> the spool). Convert them to real filament weights.<br><button class="sm" id="btnMig">Review &amp; convert ${n}</button></div>`);
+    const ex=Object.keys(OV.extras||{}).length+Object.keys(OV.hist||{}).length; if(ex) b.push(`<div class="banner info">This device holds weighings saved while the Sheet script was old.<br><button class="sm" id="btnSyncOV">Sync them to the Sheet</button></div>`); }
+  $('#banners').innerHTML=b.join('');
+  if($('#btnMig')) $('#btnMig').onclick=openMigration; if($('#btnSyncOV')) $('#btnSyncOV').onclick=syncOverlay;
+}
+$('#list').addEventListener('click',e=>{ const el=e.target.closest('.spool'); if(!el) return; const s=rows.find(x=>String(x.id)===el.dataset.id); if(s) openEditor({row:s}); });
+$('#q').addEventListener('input',render); $('#btnRefresh').onclick=loadAll;
+$('#btnSort').onclick=()=>{ sortMode = {added:'low',low:'brand',brand:'added'}[sortMode]; LS.set('ss3.sort',sortMode); toast('Sort: '+{added:'sheet order',low:'lowest remaining first',brand:'name'}[sortMode]); render(); };
 
-// ---------- image resize ----------
+// ---------- image + AI ----------
 async function resizeImage(file,max=1024){
-  let bmp;
-  try{ bmp = await createImageBitmap(file,{imageOrientation:'from-image'}); }
-  catch{ bmp = await new Promise((res,rej)=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=rej; im.src=URL.createObjectURL(file); }); }
+  let bmp; try{ bmp = await createImageBitmap(file,{imageOrientation:'from-image'}); }catch{ bmp = await new Promise((res,rej)=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=rej; im.src=URL.createObjectURL(file); }); }
   const w=bmp.width||bmp.naturalWidth, h=bmp.height||bmp.naturalHeight, k=Math.min(1,max/Math.max(w,h));
-  const c=document.createElement('canvas'); c.width=Math.round(w*k); c.height=Math.round(h*k);
-  c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
-  return c.toDataURL('image/jpeg',0.82);
+  const c=document.createElement('canvas'); c.width=Math.round(w*k); c.height=Math.round(h*k); c.getContext('2d').drawImage(bmp,0,0,c.width,c.height); return c.toDataURL('image/jpeg',0.82);
 }
-
-// ---------- vision extraction ----------
-const SYSTEM = `You read photos of 3D-printer filament spools, spool labels, boxes, and scales. Reply with ONE JSON object and nothing else, using exactly these keys:
-{"brand":string|null,"material":string|null,"color":string|null,"finish":string|null,"diameter_mm":number|null,"net_weight_g":number|null,"scale_reading_g":number|null,"printer_label":string|null,"notes":string,"confidence":"high"|"medium"|"low"}
+const BRANDS_HINT = 'Elegoo, Bambu Lab, eSUN, Sunlu, Polymaker, Overture, Hatchbox, Creality, Jayo, Prusament, Anycubic, Amazon Basics, Inland, Eryone, Kingroon, Geeetech, Flashforge';
+const SCAN_PROMPT = `You read photos of 3D-printer filament spools, spool labels, boxes, and kitchen/postal scales. Reply with ONE JSON object and nothing else, using exactly these keys:
+{"brand":string|null,"material":string|null,"color":string|null,"finish":string|null,"diameter_mm":number|null,"net_weight_g":number|null,"printed_empty_spool_g":number|null,"spool_type":"cardboard"|"plastic"|null,"printer_label":string|null,"scale_visible":boolean,"scale_legible":boolean,"scale_digits":string|null,"scale_unit":"g"|"kg"|"oz"|"lb"|null,"in_bag":boolean|null,"notes":string,"confidence":"high"|"medium"|"low"}
 Rules:
-- material is the base polymer only: PLA, PETG, ABS, ASA, TPU, PA, PC, or a blend such as PETG-CF or PLA-CF.
-- finish is one of: Basic, Matte, Silk, Glossy, Wood, Metal, Carbon fibre, Glow, Transparent, Sparkle, Marble, Rainbow, or null. Silk means a shiny metallic-pearl look. Put marketing words like "High-Resilience" or "Plus" in notes.
-- color is a plain colour name (add the maker's name in brackets if the label gives one, e.g. "Bronze (Red Copper)").
-- printer_label is the product/colour name as printed on the label (e.g. "PLA Red Copper"), or null.
-- diameter_mm is usually 1.75 or 2.85. net_weight_g is the printed spool content (1kg = 1000).
-- scale_reading_g is ONLY the number shown on a scale display that is clearly weighing this spool (convert kg to g), otherwise null.
-- Use null for anything you cannot actually see. Never guess a brand.
-- notes: one short sentence on what you based this on.`;
-let lastTiming = null;
-async function extract(dataUrl){
-  const base = cleanUrl(cfg.proxy); if(!base||!cfg.key) throw new Error('AI proxy not set up: open Settings');
-  const t0 = performance.now();
-  const r = await fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+cfg.key},
-    body:JSON.stringify({messages:[{role:'system',content:SYSTEM},{role:'user',content:[{type:'text',text:'Extract the filament details from this photo.'},{type:'image_url',image_url:{url:dataUrl}}]}],max_tokens:3000,reasoning_effort:cfg.effort||'low',temperature:0.1})});
-  if(r.status===401) throw new Error('Wrong secret: check Settings');
-  if(r.status===429) throw new Error('Busy or too many tries: wait a few seconds');
+- brand: copy the printed brand letter by letter. Common brands: ${BRANDS_HINT}. If it is one of them, use exactly that spelling. A brand that is not clearly printed is null; never guess one.
+- material is the base polymer only: PLA, PLA+, PETG, ABS, ASA, TPU, PA, PC, or a blend such as PETG-CF or PLA-CF. "Silk", "Matte", "Wood", "Metallic" belong in finish, not material.
+- finish is one of: Basic, Matte, Silk, Glossy, Wood, Metal, Carbon fibre, Glow, Transparent, Sparkle, Marble, Rainbow, or null. color is a plain colour name only (e.g. "Black", not "Carbon Fiber Black"); add the maker's colour name in brackets if the label has one.
+- net_weight_g is the filament weight printed on the label (look for "NET WT", "WGT", "1KG", "250G"). Typical sizes are 250, 500, 750, 1000, 2000, 3000, 5000 g. A small 250 g spool never says 2500: re-read the digits. null if not printed.
+- printed_empty_spool_g: only if the packaging prints the EMPTY spool weight (for example "Empty spool weight: 60g"); otherwise null.
+- spool_type: "cardboard" if the spool is made of cardboard/paper, "plastic" if plastic, otherwise null.
+- diameter_mm is usually 1.75 or 2.85.
+- Scale: scale_visible is true only if a scale display is in the photo. scale_legible is true only if you can read every digit with certainty. scale_digits is the display text exactly as shown (e.g. "325.4" or "1.106"); scale_unit is the unit shown. If the display is blank, dark, blurred, cut off or has glare, set scale_legible false and scale_digits null: do NOT estimate or invent a number.
+- in_bag: true if the spool is inside a bag or still in plastic wrap, false if bare, null if unclear.
+- Use null for anything you cannot actually see. notes: one short sentence on what you based this on.`;
+const SCALE_PROMPT = `You read the number on a digital scale display in a photo. Reply with ONE JSON object and nothing else: {"scale_visible":boolean,"scale_legible":boolean,"scale_digits":string|null,"scale_unit":"g"|"kg"|"oz"|"lb"|null,"notes":string}. scale_digits is the display text exactly as shown. If the digits are blank, dark, blurred, cut off or covered by glare, set scale_legible false and scale_digits null: never estimate or invent a number.`;
+async function callAI(prompt, user, dataUrl){
+  const base=cleanUrl(cfg.proxy); if(!base||!cfg.key) throw new Error('AI proxy not set up: open Settings');
+  const t0=performance.now();
+  const r = await fetch(base+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+cfg.key},body:JSON.stringify({messages:[{role:'system',content:prompt},{role:'user',content:[{type:'text',text:user},{type:'image_url',image_url:{url:dataUrl}}]}],max_tokens:3000,reasoning_effort:cfg.effort||'low',temperature:0.1})});
+  if(r.status===401) throw new Error('Wrong secret: check Settings'); if(r.status===429) throw new Error('Busy or too many tries: wait a few seconds');
   if(!r.ok) throw new Error('AI error '+r.status+(r.status===503?' (model is loading, retry in a minute)':''));
-  const j = await r.json(); lastTiming = (performance.now()-t0)/1000;
-  const text = (j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||'';
-  const o = parseJson(text); if(!o) throw new Error('The model did not return usable JSON: try the photo again');
-  return o;
+  const j=await r.json(); const text=(j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||'';
+  const o=parseJson(text); if(!o) throw new Error('The model did not return usable JSON: try the photo again'); o.__secs=(performance.now()-t0)/1000; return o;
 }
-function parseJson(text){
-  const t = text.replace(/```(?:json)?/g,'');
-  const a=t.indexOf('{'), b=t.lastIndexOf('}'); if(a<0||b<=a) return null;
-  try{ return JSON.parse(t.slice(a,b+1)); }catch{ return null; }
+function parseJson(text){ const t=text.replace(/```(?:json)?/g,''); const a=t.indexOf('{'), b=t.lastIndexOf('}'); if(a<0||b<=a) return null; try{ return JSON.parse(t.slice(a,b+1)); }catch{ return null; } }
+function scaleGrams(o){
+  if(!o || o.scale_visible===false || o.scale_legible!==true || !o.scale_digits) return {g:'', why: o && o.scale_visible ? 'scale display not legible: type the reading' : ''};
+  let digits = String(o.scale_digits).replace(/[^0-9.,]/g,''); if(/^\d{1,3},\d{3}$/.test(digits)) digits = digits.replace(',',''); const g = SS.toGrams(digits, o.scale_unit||'g');
+  if(g===''||g<=0) return {g:'',why:'could not parse the scale digits'}; return {g, digits:o.scale_digits, unit:o.scale_unit||'g', why:''};
 }
-const num = v => { if(v===null||v===undefined||v==='') return ''; const n=parseFloat(String(v).replace(',','.')); return isNaN(n)?'':n; };
-function normalize(o){
-  const f = {brand:o.brand||'',material:(o.material||'').toUpperCase().replace(/\s+/g,''),color:o.color||'',finish:o.finish||'',diameter_mm:num(o.diameter_mm),net_weight_g:num(o.net_weight_g),remaining_g:'',slot:'',printer_label:o.printer_label||'',notes:o.notes||''};
-  const rd = num(o.scale_reading_g); const tare = +cfg.tare||0;
-  if(rd!=='') f.remaining_g = Math.max(0, Math.round(rd - tare));
-  if(f.diameter_mm>5) f.diameter_mm = Math.round(f.diameter_mm)/1000; // 1750 um
-  return f;
-}
-
-// ---------- matching ----------
-const nz = s => String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-function matchScore(f,s){
-  if(!f.material||!s.material||nz(f.material)!==nz(s.material)) return 0;
-  const fc=nz(f.color), sc=nz(s.color); if(!fc||!sc) return 0;
-  const colorHit = fc===sc||fc.includes(sc)||sc.includes(fc)||fc.split(' ').some(w=>w.length>2&&sc.split(' ').includes(w)); if(!colorHit) return 0;
-  if(f.diameter_mm&&s.diameter_mm&&Math.abs(+f.diameter_mm-+s.diameter_mm)>0.05) return 0;
-  let score=2;
-  if(f.finish&&s.finish){ if(nz(f.finish)===nz(s.finish)) score+=1; else return 0; }
-  if(f.brand&&s.brand){ if(nz(f.brand)===nz(s.brand)) score+=2; else return 0; }
-  return score;
-}
-
-// ---------- review form ----------
-let ctx = null;
-function openReview({fields,existingId=null,thumb=null,confidence=null,edit=false}){
-  const matches = edit ? [] : inventory.map(s=>({s,score:matchScore(fields,s)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,3);
-  ctx = {existingId: existingId || (matches[0]&&matches[0].score>=3&&matches[0].s.id) || null, edit, modelNotes: fields.notes||''};
-  const sel = ctx.existingId; 
-  $('#review').hidden=false;
-  $('#review').innerHTML = `<div class="card">
-    <div class="row" style="margin-bottom:10px">${thumb?`<img class="thumb" src="${thumb}" alt="">`:''}
-      <div style="flex:1"><div style="font-weight:700;font-size:17px">${edit?'Edit spool':'Review &amp; save'}</div>
-      <div class="hint">${edit?'Change anything, then save.':'Check the details the model read. Fix anything that is wrong.'}</div></div>
-      ${confidence?`<span class="conf ${esc(confidence)}">${esc(confidence)} confidence</span>`:''}</div>
-    <div class="grid">${FIELDS.map(k=>{
-      const full = ['notes','printer_label','brand','color'].includes(k)?' full':'';
-      if(k==='notes') return `<div class="full"><label>${LABELS[k]}</label><textarea data-f="${k}">${esc(fields[k]??'')}</textarea></div>`;
-      return `<div class="${full.trim()}"><label>${LABELS[k]}</label><input data-f="${k}" ${NUM[k]?'type="number" step="any" inputmode="decimal"':'type="text"'} value="${esc(fields[k]??'')}"></div>`;
-    }).join('')}</div>
-    <div id="matchBox" style="margin-top:14px"></div>
-    <div class="actions"><button class="primary" id="btnSave">Save</button><button class="ghost" id="btnCancel">Cancel</button></div></div>`;
-  const mb = $('#matchBox');
-  if(!edit){
-    mb.innerHTML = `<label style="margin-bottom:6px">${matches.length?'This looks like a spool you already have:':'No matching spool in your inventory.'}</label>`+
-      matches.map(m=>`<label class="match ${m.s.id===sel?'sel':''}"><input type="radio" name="tgt" value="${esc(m.s.id)}" ${m.s.id===sel?'checked':''}><span><b>Update:</b> ${esc(title(m.s))}${m.score<3?' <span class="hint">(possible match: finish or brand not confirmed)</span>':''}${m.s.finish?' &middot; '+esc(m.s.finish):''}${m.s.slot?' &middot; '+esc(m.s.slot):''}<br><span class="hint">Only the filled-in fields above overwrite this row.</span></span></label>`).join('')+
-      `<label class="match ${!sel?'sel':''}"><input type="radio" name="tgt" value="" ${!sel?'checked':''}><span><b>Add as a new spool</b></span></label>`;
-    mb.addEventListener('change',()=>{ const v=(mb.querySelector('input:checked')||{}).value||null; ctx.existingId=v; mb.querySelectorAll('.match').forEach(l=>l.classList.toggle('sel',l.querySelector('input').checked)); $('#btnSave').textContent=v?'Update row':'Add new row'; });
-    $('#btnSave').textContent = sel?'Update row':'Add new row';
-  }else $('#btnSave').textContent='Save changes';
-  $('#btnCancel').onclick=()=>{ $('#review').hidden=true; };
-  $('#btnSave').onclick=saveReview;
-  $('#review').scrollIntoView({behavior:'smooth',block:'start'});
-}
-async function saveReview(){
-  const btn=$('#btnSave'); btn.disabled=true; btn.innerHTML='<span class="spin"></span>Saving';
-  const spool={};
-  document.querySelectorAll('#review [data-f]').forEach(el=>{ const k=el.dataset.f; const v=el.value.trim(); spool[k]=NUM[k]?num(v):v; });
-  if(ctx.existingId){ spool.id=ctx.existingId;
-    // updating: don't blank existing data with empty fields
-    if(!ctx.edit){ for(const k of FIELDS) if(spool[k]===''||spool[k]==null) delete spool[k];
-      if(spool.notes===ctx.modelNotes) delete spool.notes; } }
-  try{
-    const res = await upsert(spool);
-    $('#review').hidden=true; toast(res.mode==='updated'?'Row updated':'New spool added','ok'); await loadInventory();
-  }catch(e){ btn.disabled=false; btn.textContent='Retry save'; toast('Save failed: '+e.message,'err',6000); }
+function fromScan(o){
+  const sc = scaleGrams(o), brand = SS.canonBrand(o.brand||'');
+  const cf = SS.splitColor(o.color, o.finish), nom = SS.sanitizeNominal(o.net_weight_g, sc.g);
+  const f = { brand:brand.name, material:SS.normMaterial(o.material), color:cf.color, finish:cf.finish, diameter_mm:num(o.diameter_mm), net_weight_g:nom.value, printer_label:o.printer_label||'', notes:o.notes||'', spool_type:['cardboard','plastic'].includes(o.spool_type)?o.spool_type:'' };
+  if(f.diameter_mm>5) f.diameter_mm = Math.round(f.diameter_mm)/1000;
+  const info = { scale:sc, brandFixed: brand.how==='fuzzy'?`brand read as "${o.brand}", corrected to ${brand.name}`:'', nomNote: nom.note, tarePrinted:num(o.printed_empty_spool_g), inBag:o.in_bag===true, confidence:['high','medium','low'].includes(o.confidence)?o.confidence:'medium', secs:o.__secs, modelNotes:o.notes||'' };
+  return {f, info};
 }
 
 // ---------- scan flow ----------
-$('#photo').addEventListener('change',async e=>{
+$('#photo').addEventListener('change', async e=>{
   const file=e.target.files[0]; e.target.value=''; if(!file) return;
-  $('#review').hidden=true;
   const busy=$('#busy'); busy.hidden=false; const t0=Date.now();
-  const tick=setInterval(()=>{ const s=Math.round((Date.now()-t0)/1000); busy.innerHTML=`<span class="spin"></span>Reading the spool with Inkling on your Mac&hellip; ${s}s <span class="hint">(usually 15&ndash;30 s)</span>`; },500);
+  const tick=setInterval(()=>{ busy.innerHTML=`<span class="spin"></span>Reading the spool with Inkling on your Mac&hellip; ${Math.round((Date.now()-t0)/1000)}s <span class="hint">(usually 10&ndash;30 s)</span>`; },500);
   busy.innerHTML='<span class="spin"></span>Preparing photo&hellip;';
   try{
-    const dataUrl = await resizeImage(file);
-    const o = await extract(dataUrl);
-    clearInterval(tick); busy.hidden=true;
-    openReview({fields:normalize(o),thumb:dataUrl,confidence:['high','medium','low'].includes(o.confidence)?o.confidence:'medium'});
-    toast(`Read in ${lastTiming.toFixed(1)} s: check the details`,'ok');
+    const dataUrl=await resizeImage(file); const o=await callAI(SCAN_PROMPT,'Extract the filament details from this photo.',dataUrl);
+    clearInterval(tick); busy.hidden=true; const {f,info}=fromScan(o); info.thumb=dataUrl; openEditor({scan:{f,info}});
+    toast(`Read in ${info.secs.toFixed(1)} s: check the details`,'ok');
   }catch(err){ clearInterval(tick); busy.hidden=true; toast(err.message||String(err),'err',7000); }
 });
-$('#btnManual').onclick=()=>openReview({fields:{diameter_mm:1.75},thumb:null,edit:false});
+$('#btnManual').onclick=()=>openEditor({});
 
-// ---------- settings dialog ----------
+// ---------- editor ----------
+let ED = null; // {id, isNew, scan, matches, base}
+const DIAS=[1.75,2.85];
+function bestMatches(f){ return rows.map(s=>({s,score:SS.matchScore(f,s)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,3); }
+function mergeForTarget(target, f){ // keep the existing row's data, fill its blanks from the scan
+  const out={...target}; for(const k of ['brand','material','color','finish','diameter_mm','net_weight_g','printer_label','spool_type']) if((out[k]===''||out[k]==null) && f[k]!=='' && f[k]!=null) out[k]=f[k];
+  if(out.brand) out.brand=SS.canonBrand(out.brand).name; return out; }
+function openEditor({row=null, scan=null}={}){
+  ED = {scan, matches:[], id:null, isNew:true, base:{}};
+  let base;
+  if(scan){ ED.matches=bestMatches(scan.f); const t=ED.matches[0]&&ED.matches[0].score>=3?ED.matches[0].s:null; if(t){ ED.id=t.id; ED.isNew=false; base=mergeForTarget(t,scan.f); } else { base={...scan.f}; } }
+  else if(row){ ED.id=row.id; ED.isNew=false; base={...row}; }
+  else base={diameter_mm:1.75, net_weight_g:1000};
+  ED.base=base; paintEditor(base); $('#dlgEdit').showModal();
+}
+function fieldsFromBase(b){
+  const f={...b}; f.brand=SS.canonBrand(f.brand||'').name; f.finish=SS.normFinish(f.finish);
+  if(f.net_weight_g===''||f.net_weight_g==null) f.net_weight_g = 1000;
+  if(!f.diameter_mm) f.diameter_mm=1.75;
+  return f;
+}
+function paintEditor(b){
+  const f=fieldsFromBase(b), sc=ED.scan, info=sc&&sc.info, ex=ED.id?rows.find(r=>r.id===ED.id):null, d=SS.data;
+  const hist = ED.id ? wOf(ED.id) : [];
+  let tare=num(b.tare_g), tsrc=b.tare_source||'';
+  if(tare===''){ if(info&&info.tarePrinted){ tare=info.tarePrinted; tsrc='label'; } else { const t=SS.lookupTare(f.brand,f.net_weight_g,f.spool_type||undefined); tare=t.g; tsrc='table'; if(!f.spool_type&&t.type) f.spool_type=t.type; } }
+  const pk=num(b.packaging_g)||0, scG = info&&info.scale.g!==''?info.scale.g:'';
+  const matchHtml = sc ? `<div class="sect" style="margin-top:6px"><span>${ED.matches.length?'Matches in your inventory':'No matching spool'}</span></div>`+ED.matches.map(m=>`<label class="match ${m.s.id===ED.id?'sel':''}"><input type="radio" name="tgt" value="${esc(m.s.id)}" ${m.s.id===ED.id?'checked':''}><span><b>Add this weighing to:</b> ${esc(title(m.s))}${m.s.finish?' &middot; '+esc(m.s.finish):''}${m.s.net_weight_g?' &middot; '+esc(m.s.net_weight_g)+' g spool':''}${m.score<3?' <span class="hint">(possible match)</span>':''}</span></label>`).join('')+`<label class="match ${!ED.id?'sel':''}"><input type="radio" name="tgt" value="" ${!ED.id?'checked':''}><span><b>New spool</b></span></label>`:'';
+  const alerts=[]; if(info){ if(info.brandFixed) alerts.push(info.brandFixed); if(info.nomNote) alerts.push(info.nomNote); if(info.scale.why) alerts.push(info.scale.why); if(info.inBag) alerts.push('Spool looks bagged: tick "weighed in bag" below if the bag/desiccant is on the scale.'); }
+  $('#dlgEdit').innerHTML = `
+  <div class="row" style="margin-bottom:8px">${info&&info.thumb?`<img class="thumb" src="${info.thumb}" alt="">`:`<div class="sw" style="background-color:${swatch(f.color)}"></div>`}
+    <div style="flex:1"><div style="font-weight:700;font-size:17px">${sc?'Review scan':ED.isNew?'New spool':esc(title(f))}</div><div class="hint">${sc?'Check what the model read. Fix anything that is wrong.':'Edit details, weigh, or manage this spool.'}</div></div>
+    ${info?`<span class="conf ${info.confidence}">${info.confidence}</span>`:''}</div>
+  ${alerts.length?`<div class="banner">${alerts.map(esc).join('<br>')}</div>`:''}
+  ${matchHtml}
+  <div class="sect"><span>Spool</span></div>
+  <div class="grid">
+    <div><label>Brand</label><input type="text" id="e_brand" list="brandList" value="${esc(f.brand)}" autocapitalize="words"><datalist id="brandList">${(d.brands||[]).map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div>
+    <div><label>Material</label><input type="text" id="e_material" value="${esc(f.material)}" placeholder="PLA, PETG-CF..."></div>
+    <div><label>Colour</label><input type="text" id="e_color" value="${esc(f.color)}"></div>
+    <div><label>Finish</label><select id="e_finish"><option value=""></option>${SS.FINISHES.map(x=>`<option ${x===f.finish?'selected':''}>${x}</option>`).join('')}${f.finish&&!SS.FINISHES.includes(f.finish)?`<option selected>${esc(f.finish)}</option>`:''}</select></div>
+    <div><label>Diameter (mm)</label><select id="e_dia">${DIAS.map(x=>`<option ${+f.diameter_mm===x?'selected':''}>${x}</option>`).join('')}${!DIAS.includes(+f.diameter_mm)?`<option selected>${esc(f.diameter_mm)}</option>`:''}</select></div>
+    <div><label>Filament on a full spool (g)</label><input type="number" id="e_nominal" inputmode="numeric" value="${esc(f.net_weight_g)}"></div>
+    <div><label>Printer slot</label><input type="text" id="e_slot" value="${esc(f.slot||'')}"></div>
+    <div><label>Label / product name</label><input type="text" id="e_label" value="${esc(f.printer_label||'')}"></div>
+    <div class="full"><label>Notes</label><textarea id="e_notes">${esc(ED.id? (ex&&ex.notes||'') : f.notes||'')}</textarea></div>
+  </div>
+  <div class="sect"><span>Empty spool weight (tare)</span></div>
+  <div class="grid">
+    <div><label>Tare (g)</label><input type="number" step="any" id="e_tare" inputmode="decimal" value="${esc(tare)}"></div>
+    <div><label>Spool type</label><select id="e_type"><option value="">unknown</option><option value="cardboard" ${f.spool_type==='cardboard'?'selected':''}>cardboard</option><option value="plastic" ${f.spool_type==='plastic'?'selected':''}>plastic</option></select></div>
+    <div class="full hint" id="tareHint"></div>
+    <div class="full"><div class="row wrap2"><button class="sm" id="b_table">Use table value</button><button class="sm" id="b_empty">I weighed an empty spool</button><button class="sm" id="b_calib" title="Weigh a brand-new unopened spool and use the difference">Calibrate from a new spool</button></div></div>
+    <div class="full" id="emptyRow" hidden><label>Weight of the empty spool (g)</label><div class="row"><input type="number" step="any" id="e_emptyw" inputmode="decimal"><button class="sm primary" id="b_emptyok">Use</button></div></div>
+  </div>
+  <input type="hidden" id="e_tsrc" value="${esc(tsrc)}">
+  <div class="sect"><span>Weigh it</span></div>
+  <div class="grid">
+    <div><label>Scale reading, spool + filament (gross)</label><div class="row"><input type="number" step="any" id="e_gross" inputmode="decimal" value="${esc(scG)}"><select id="e_unit" style="width:76px"><option>g</option><option>kg</option><option>oz</option><option>lb</option></select></div></div>
+    <div><label>&nbsp;</label><button id="b_scale" style="width:100%">&#128247; Read scale</button></div>
+    <div class="full"><label class="row" style="color:var(--text);font-size:14px;margin:0"><input type="checkbox" id="e_bag" style="width:20px;height:20px;accent-color:var(--accent)" ${pk>0||(info&&info.inBag)?'checked':''}> Weighed in its bag / with desiccant</label></div>
+    <div class="full" id="bagRow" ${pk>0||(info&&info.inBag)?'':'hidden'}><label>Bag + desiccant weight (g)</label><div class="row"><select id="e_bagpre" style="width:60%"><option value="">custom</option><option value="3">desiccant packet 3 g</option><option value="5">desiccant packet 5 g</option><option value="22">vacuum bag 22 g</option><option value="25">bag + packet 25 g</option><option value="42">bag + 20 g desiccant 42 g</option></select><input type="number" step="any" id="e_pkg" inputmode="decimal" value="${esc(pk||(info&&info.inBag?25:''))}"></div></div>
+  </div>
+  <div class="calc" id="calcBox"></div>
+  ${hist.length?histHtml(hist):''}
+  <div class="actions"><button class="primary" id="b_save">${sc?(ED.id?'Save weighing to this spool':'Add spool'):'Save'}</button><button class="ghost" id="b_close">Close</button></div>
+  ${!ED.isNew&&!sc?`<div class="actions" style="margin-top:6px"><button class="sm" id="b_move">Move / merge&hellip;</button><button class="sm danger" id="b_del">Delete spool&hellip;</button></div>`:''}
+  <p class="hint" style="font-size:11px">Empty-spool weights: ${esc(d.attribution||'')}</p>`;
+  bindEditor(); recalc();
+}
+function histHtml(h){
+  const pts=h.map(w=>({t:new Date(w.ts).getTime(),n:+w.net_g})).filter(p=>!isNaN(p.t)&&!isNaN(p.n));
+  let spark=''; if(pts.length>=2){ const W=300,H=46,t0=pts[0].t,t1=pts[pts.length-1].t||t0+1,mx=Math.max(...pts.map(p=>p.n),1);
+    spark=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:46px"><polyline fill="none" stroke="#4fd1a5" stroke-width="2" points="${pts.map(p=>`${(4+(W-8)*(p.t-t0)/Math.max(t1-t0,1)).toFixed(1)},${(H-4-(H-8)*p.n/mx).toFixed(1)}`).join(' ')}"/></svg>`; }
+  const first=pts[0], last=pts[pts.length-1]; let sum='';
+  if(first&&last&&pts.length>=2){ const used=first.n-last.n, days=(last.t-first.t)/864e5; sum=`Used <b>${round(used)} g</b> over ${days<1?'under a day':round(days,1)+' days'}${days>=1&&used>0?` (about ${round(used/days,1)} g/day)`:''}`; }
+  return `<div class="sect"><span>Weighing history</span></div>${sum?`<div class="hint">${sum}</div>`:''}${spark}<table class="hist"><tr><th>Date</th><th>Gross</th><th>Net</th><th>Change</th>${cap.v>=3?'<th></th>':''}</tr>${h.slice().reverse().map((w,i,arr)=>{ const prev=arr[i+1]; const d=prev?round(+w.net_g-+prev.net_g):''; return `<tr><td>${fmtDate(w.ts)}${w.source==='legacy-v2'?' <span class="hint">(old)</span>':''}</td><td>${esc(w.gross_g)}</td><td>${esc(w.net_g)} g</td><td style="color:${d!==''&&d<0?'var(--warn)':'var(--muted)'}">${d===''?'':(d>0?'+':'')+d}</td>${cap.v>=3?`<td><button class="ghost sm" data-wmove="${esc(w.id)}">move</button></td>`:''}</tr>`; }).join('')}</table>`;
+}
+const val = id => ($('#'+id)||{}).value;
+function readEditor(){
+  const unit=val('e_unit'); const gRaw=num(val('e_gross')); const gross = gRaw===''?'':SS.toGrams(gRaw,unit);
+  return { brand:SS.canonBrand(val('e_brand')).name, material:SS.normMaterial(val('e_material')), color:val('e_color').trim(), finish:val('e_finish'), diameter_mm:num(val('e_dia')), net_weight_g:num(val('e_nominal')), slot:val('e_slot').trim(), printer_label:val('e_label').trim(), notes:val('e_notes').trim(),
+    tare_g:num(val('e_tare')), tare_source:val('e_tsrc'), spool_type:val('e_type'), gross, packaging_g:$('#e_bag').checked?(num(val('e_pkg'))||0):0 };
+}
+function recalc(){
+  const f=readEditor(), t=SS.lookupTare(f.brand,f.net_weight_g,f.spool_type||undefined), dens=SS.densityFor(f.material,f.finish)||{d:1.24,key:'PLA'};
+  $('#tareHint').innerHTML = `Table suggestion for <b>${esc(t.brand||'this brand')}</b> ${f.net_weight_g||''} g: <b>${t.g} g</b>${t.type?' ('+t.type+')':''} <span class="hint">&middot; ${t.src==='v'?'maker spec':t.src==='sdb'?'SpoolmanDB, '+t.n+' spool'+(t.n===1?'':'s'):t.src==='tes'?'The Empty Spool (community)':'typical value, brand not in table'}${t.hi>t.lo?`, range ${t.lo}&ndash;${t.hi} g`:''}.</span> Source now: <b>${esc(f.tare_source||'manual')}</b>.${t.alternatives.length>1?`<br>Variants: ${t.alternatives.slice(0,6).map(a=>`<a href="#" data-alt="${a.g}|${a.type||''}">${a.g} g ${a.type||''}${a.label&&a.src==='tes'?' ('+esc(a.label)+')':''}</a>`).join(' &middot; ')}`:''}`;
+  const c = f.gross!=='' ? SS.compute({gross_g:f.gross,tare_g:f.tare_g,packaging_g:f.packaging_g,net_weight_g:f.net_weight_g,material:f.material,finish:f.finish,diameter_mm:f.diameter_mm}) : null;
+  const gpm = SS.gPerMetre(dens.d,f.diameter_mm||1.75);
+  $('#calcBox').innerHTML = c ? `<div class="big"><div><b>${c.net} g</b><span>filament left</span></div><div><b>${c.pct!==''?c.pct+'%':'?'}</b><span>of ${f.net_weight_g} g</span></div><div><b>${c.metres} m</b><span>of ${c.fullMetres} m</span></div><div><b>${c.used!==''?c.used+' g':'?'}</b><span>used</span></div></div><div class="hint" style="margin-top:6px">${c.gross} gross &minus; ${c.tare} spool${c.pkg?` &minus; ${c.pkg} bag/desiccant`:''} = ${c.net} g &middot; density ${dens.d} g/cm&sup3; (${esc(dens.key)}) &rarr; ${round(gpm,2)} g per metre</div>${c.warnings.map(w=>`<div class="warnbox">&#9888; ${esc(w)}</div>`).join('')}`
+    : `<div class="hint">Enter the scale reading (or tap Read scale) to get filament left, % and metres. ${f.net_weight_g?`A full ${f.net_weight_g} g spool of ${esc(f.material||'filament')} ${f.diameter_mm||1.75} mm is about <b>${round(SS.metres(f.net_weight_g,dens.d,f.diameter_mm||1.75))} m</b> (${round(gpm,2)} g/m).`:''}</div>`;
+  return c;
+}
+function autoTare(force){
+  const f=readEditor(); const src=f.tare_source;
+  if(force || src==='table' || src==='' ){ const t=SS.lookupTare(f.brand,f.net_weight_g,f.spool_type||undefined); $('#e_tare').value=t.g; $('#e_tsrc').value='table'; if(!f.spool_type&&t.type&&force!==false) $('#e_type').value=t.type; }
+}
+function bindEditor(){
+  const dlg=$('#dlgEdit');
+  dlg.querySelectorAll('input[name=tgt]').forEach(r=>r.onchange=()=>{ const v=r.value||null; const keepGross=val('e_gross'), keepUnit=val('e_unit'); ED.id=v; ED.isNew=!v; const t=v?rows.find(x=>x.id===v):null; const b=t?mergeForTarget(t,ED.scan.f):{...ED.scan.f}; ED.base=b; paintEditor(b); $('#e_gross').value=keepGross; $('#e_unit').value=keepUnit; recalc(); });
+  ['e_brand','e_nominal','e_type'].forEach(id=>$('#'+id).addEventListener('change',()=>{ autoTare(false); recalc(); }));
+  ['e_material','e_finish','e_dia','e_gross','e_unit','e_pkg','e_tare'].forEach(id=>$('#'+id).addEventListener('input',()=>{ if(id==='e_tare'){ $('#e_tsrc').value='manual'; } recalc(); }));
+  $('#e_bag').onchange=()=>{ $('#bagRow').hidden=!$('#e_bag').checked; if(!$('#e_bag').checked) $('#e_pkg').value=''; else if(!$('#e_pkg').value) $('#e_pkg').value=25; recalc(); };
+  $('#e_bagpre').onchange=()=>{ if($('#e_bagpre').value) $('#e_pkg').value=$('#e_bagpre').value; recalc(); };
+  $('#b_table').onclick=()=>{ autoTare(true); recalc(); };
+  $('#b_empty').onclick=()=>{ $('#emptyRow').hidden=false; $('#e_emptyw').focus(); };
+  $('#b_emptyok').onclick=()=>{ const v=num(val('e_emptyw')); if(v===''||v<=0) return toast('Enter the weight of the empty spool in grams','err'); $('#e_tare').value=v; $('#e_tsrc').value='weighed'; $('#emptyRow').hidden=true; recalc(); };
+  $('#b_calib').onclick=()=>{ const f=readEditor(); if(f.gross===''||!f.net_weight_g) return toast('Enter the scale reading of a brand-new, unopened spool first','err',5000); const t=round(f.gross-f.net_weight_g-f.packaging_g,1); if(t<20||t>700) return toast(`That would make the spool ${t} g: check the reading`,'err'); $('#e_tare').value=t; $('#e_tsrc').value='calibrated'; recalc(); toast(`Spool + wrapping = ${t} g: used as the tare`,'ok'); };
+  dlg.onclick=e=>{ const a=e.target.closest('a[data-alt]'); if(a){ e.preventDefault(); const [g,t]=a.dataset.alt.split('|'); $('#e_tare').value=g; $('#e_tsrc').value='table'; if(t) $('#e_type').value=t; recalc(); } const wm=e.target.closest('[data-wmove]'); if(wm) openMove({weighingId:wm.dataset.wmove}); };
+  $('#b_scale').onclick=()=>$('#scalePhoto').click();
+  $('#b_save').onclick=saveEditor; $('#b_close').onclick=()=>dlg.close();
+  if($('#b_del')) $('#b_del').onclick=deleteSpool; if($('#b_move')) $('#b_move').onclick=()=>openMove({});
+}
+$('#scalePhoto').addEventListener('change',async e=>{
+  const file=e.target.files[0]; e.target.value=''; if(!file) return; const btn=$('#b_scale'); if(btn){ btn.disabled=true; btn.innerHTML='<span class="spin"></span>Reading'; }
+  try{ const du=await resizeImage(file,1024); const o=await callAI(SCALE_PROMPT,'Read the scale display.',du); const sc=scaleGrams(o);
+    if(sc.g===''){ toast(sc.why||'No legible scale display in that photo: type the reading','err',6000); }
+    else { $('#e_gross').value=sc.g; $('#e_unit').value='g'; toast(`Scale read as ${sc.digits} ${sc.unit}: check it`,'ok',5000); recalc(); }
+  }catch(err){ toast(err.message,'err',6000); } finally{ if(btn){ btn.disabled=false; btn.innerHTML='&#128247; Read scale'; } }
+});
+
+// ---------- save ----------
+function statePatch(c, tsIso){ return {gross_g:c.gross, remaining_g:c.net, remaining_pct:c.pct, remaining_m:c.metres, last_weighed_at:tsIso}; }
+async function saveEditor(){
+  const btn=$('#b_save'); const f=readEditor(); const c=f.gross!==''?SS.compute({gross_g:f.gross,tare_g:f.tare_g,packaging_g:f.packaging_g,net_weight_g:f.net_weight_g,material:f.material,finish:f.finish,diameter_mm:f.diameter_mm}):null;
+  if(!f.brand&&!f.material&&!f.color) return toast('Add at least a brand, material or colour','err');
+  btn.disabled=true; btn.innerHTML='<span class="spin"></span>Saving';
+  const id = ED.id || rid('sp-'), ts=new Date().toISOString();
+  const spool = { id, brand:f.brand, material:f.material, color:f.color, finish:f.finish, diameter_mm:f.diameter_mm, net_weight_g:f.net_weight_g, slot:f.slot, printer_label:f.printer_label, notes:f.notes,
+    tare_g:f.tare_g, tare_source:f.tare_source||'manual', spool_type:f.spool_type, packaging_g:f.packaging_g };
+  if(ED.scan && !ED.id && !f.notes && ED.scan.info.modelNotes) spool.notes=ED.scan.info.modelNotes;
+  if(ED.scan && ED.id){ const ex=rows.find(r=>r.id===ED.id); if(ex && !f.notes) delete spool.notes; }
+  let weighing=null;
+  if(c){ Object.assign(spool, statePatch(c,ts)); weighing={ts,gross_g:c.gross,tare_g:c.tare,packaging_g:c.pkg,net_g:c.net,pct:c.pct,metres:c.metres,source:ED.scan&&ED.scan.info.scale.g!==''&&String(ED.scan.info.scale.g)===String(f.gross)?'scale-photo':'manual',note:''}; }
+  try{
+    if(!sheetMode()) throw new Error('Connect the Sheet in Settings first');
+    if(cap.v>=3){
+      const ops=[{action:'upsert',spool}]; if(weighing) ops.push({action:'weigh',spool_id:id,weighing,spool:statePatch(c,ts)});
+      const r=await apiPost({action:'batch',ops}); if(r.results.some(x=>!x.ok)) throw new Error(r.results.find(x=>!x.ok).error);
+    } else {
+      const legacy={}; for(const k of ['id','brand','material','color','finish','diameter_mm','net_weight_g','slot','printer_label','notes']) legacy[k]=spool[k];
+      await apiPost({action:'upsert',spool:legacy});
+      OV.extras[id]=Object.fromEntries(NEW_COLS.map(k=>[k,spool[k]]).filter(([k,v])=>v!==undefined)); Object.assign(OV.extras[id], c?statePatch(c,ts):{});
+      if(weighing){ (OV.hist[id]=OV.hist[id]||[]).push({id:rid('w-'),...weighing}); } saveOV();
+    }
+    $('#dlgEdit').close(); toast(ED.isNew||!ED.id?'Spool added':(weighing?'Weighing saved':'Spool saved'),'ok'); await loadAll();
+  }catch(e){ btn.disabled=false; btn.textContent='Retry save'; toast('Save failed: '+e.message,'err',7000); }
+}
+
+// ---------- delete ----------
+async function deleteSpool(){
+  const r=rows.find(x=>x.id===ED.id); if(!r) return; const n=wOf(r.id).length;
+  if(cap.v>=3){
+    if(!confirm(`Delete "${title(r)}"${n?` and its ${n} weighing${n===1?'':'s'}`:''}?\n\nIt is moved to the "Deleted" tab in your Sheet, so you can still recover it there.`)) return;
+    try{ await apiPost({action:'delete',id:r.id}); $('#dlgEdit').close(); toast('Spool deleted','ok'); await loadAll(); }catch(e){ toast('Delete failed: '+e.message,'err',6000); }
+  } else {
+    if(!confirm(`Hide "${title(r)}" on this device?\n\nYour Sheet script is the old version and cannot delete rows. Update the script to delete from the Sheet for real.`)) return;
+    OV.hidden=[...(OV.hidden||[]),r.id]; saveOV(); $('#dlgEdit').close(); toast('Hidden on this device','ok'); await loadAll();
+  }
+}
+
+// ---------- move / merge ----------
+function stateFromWeighings(id){ const w=wOf(id), l=w[w.length-1]; return l ? {gross_g:l.gross_g,remaining_g:l.net_g,remaining_pct:l.pct,remaining_m:l.metres,last_weighed_at:l.ts} : {gross_g:'',remaining_g:'',remaining_pct:'',remaining_m:'',last_weighed_at:''}; }
+function openMove({weighingId=null}){
+  if(cap.v<3){ toast('Moving and merging needs the updated Sheet script (see README)','err',6000); return; }
+  const src=rows.find(x=>x.id===ED.id), mine=wOf(src.id), others=rows.filter(x=>x.id!==src.id).map(o=>({o,s:SS.matchScore(src,o)||SS.matchScore(o,src)})).sort((a,b)=>b.s-a.s||title(a.o).localeCompare(title(b.o)));
+  const dlg=$('#dlgMove');
+  dlg.innerHTML=`<h2 style="margin:0 0 4px">Move or merge</h2><div class="hint" style="margin-bottom:8px">From: <b>${esc(title(src))}</b></div>
+  <label>To spool</label><select id="m_to">${others.map(x=>`<option value="${esc(x.o.id)}">${esc(title(x.o))}${x.o.finish?' ('+esc(x.o.finish)+')':''}${x.o.net_weight_g?' '+esc(x.o.net_weight_g)+' g':''}${x.s?' *':''}</option>`).join('')}</select>
+  <div class="seg" style="margin:10px 0"><label><input type="radio" name="m_mode" value="w" ${weighingId||!mine.length?'':'checked'}> Move weighings</label><label><input type="radio" name="m_mode" value="m"> Merge into it (delete this one)</label></div>
+  <div id="m_w">${mine.length?`<div class="hint">Pick the weighings that belong on the other spool (recalculated with its tare):</div>${mine.slice().reverse().map(w=>`<label class="match" style="margin-top:6px"><input type="checkbox" class="m_wcb" value="${esc(w.id)}" ${weighingId===w.id||(!weighingId&&w===mine[mine.length-1])?'checked':''}><span>${fmtDate(w.ts)}: gross ${esc(w.gross_g)} g &rarr; ${esc(w.net_g)} g net</span></label>`).join('')}`:'<div class="hint">This spool has no weighings to move.</div>'}</div>
+  <div id="m_m" hidden class="hint">Moves <b>all ${mine.length}</b> weighings to the other spool, fills its empty fields from this one (it keeps what it already has), then moves this spool to the &ldquo;Deleted&rdquo; tab.</div>
+  <div class="actions"><button class="primary" id="m_go">Do it</button><button class="ghost" id="m_cancel">Cancel</button></div>`;
+  const sync=()=>{ const m=dlg.querySelector('input[name=m_mode]:checked'); const mode=m?m.value:'w'; $('#m_w').hidden=mode!=='w'; $('#m_m').hidden=mode!=='m'; };
+  dlg.querySelectorAll('input[name=m_mode]').forEach(r=>r.onchange=sync); if(weighingId||mine.length) dlg.querySelector('input[name=m_mode][value=w]').checked=true; sync();
+  $('#m_cancel').onclick=()=>dlg.close();
+  $('#m_go').onclick=async()=>{
+    const to=val('m_to'), mode=dlg.querySelector('input[name=m_mode]:checked').value, dst=rows.find(x=>x.id===to); if(!dst) return;
+    $('#m_go').disabled=true; $('#m_go').innerHTML='<span class="spin"></span>Working';
+    try{
+      if(mode==='m'){ if(!confirm(`Merge "${title(src)}" into "${title(dst)}" and delete the first?`)) { $('#m_go').disabled=false; $('#m_go').textContent='Do it'; return; }
+        await apiPost({action:'move',from_id:src.id,to_id:to,fill_empty:true,weighings:'all',delete_from:true}); }
+      else { const ids=[...dlg.querySelectorAll('.m_wcb:checked')].map(x=>x.value); if(!ids.length) throw new Error('Pick at least one weighing');
+        for(const wid of ids){ const w=weighings.find(x=>x.id===wid); const tare=num(dst.tare_g)!==''?+dst.tare_g:SS.lookupTare(dst.brand,dst.net_weight_g,dst.spool_type||undefined).g;
+          const c=SS.compute({gross_g:w.gross_g,tare_g:tare,packaging_g:w.packaging_g||0,net_weight_g:dst.net_weight_g,material:dst.material,finish:dst.finish,diameter_mm:dst.diameter_mm});
+          await apiPost({action:'reassign_weighing',weighing_id:wid,to_id:to,patch:{tare_g:c.tare,net_g:c.net,pct:c.pct,metres:c.metres}}); }
+        await loadAll(); const ops=[src.id,to].map(id=>({action:'upsert',spool:{id,...stateFromWeighings(id)}})); await apiPost({action:'batch',ops}); }
+      if(mode==='m'){ await loadAll(); await apiPost({action:'upsert',spool:{id:to,...stateFromWeighings(to)}}); }
+      dlg.close(); $('#dlgEdit').close(); toast('Done','ok'); await loadAll();
+    }catch(e){ $('#m_go').disabled=false; $('#m_go').textContent='Do it'; toast('Failed: '+e.message,'err',7000); }
+  };
+  dlg.showModal();
+}
+
+// ---------- converting v2 readings ----------
+function openMigration(){
+  planCache=rows.map(r=>SS.legacyPlan(r)).filter(Boolean); const dlg=$('#dlgMig');
+  dlg.innerHTML=`<h2 style="margin:0 0 4px">Convert old readings</h2><div class="hint">Before v3 the scale number was stored as &ldquo;remaining&rdquo;. It included the spool. Spool weights come from the table (editable). Rows marked <b>*</b> had no printed weight, so the spool size was inferred: check them. <b>Bag g</b> is filled in when a reading was higher than the printed weight, which usually means the spool was still sealed in its bag with desiccant.</div>
+  <table class="tbl" style="margin-top:8px"><tr><th></th><th style="text-align:left">Spool</th><th>Scale</th><th>Spool g</th><th>Bag g</th><th>Full g</th><th>Left</th></tr>${planCache.map((p,i)=>`<tr data-i="${i}"><td><input type="checkbox" class="mg_on" checked></td><td style="font-size:13px">${esc(p.brand||'?')} ${esc(rows.find(r=>r.id===p.id).color)}${p.brandFixed?` <span class="chip">brand fixed</span>`:''}</td><td>${p.gross}</td><td><input type="number" class="mg_tare" value="${p.tare.g}"></td><td><input type="number" class="mg_pkg" value="${p.pkg||0}"></td><td><input type="number" class="mg_nom" value="${p.nominal}">${p.nominalGuessed?'*':''}</td><td class="mg_left"></td></tr>`).join('')}</table>
+  <div class="actions"><button class="primary" id="mg_go">Convert selected</button><button class="ghost" id="mg_cancel">Cancel</button></div>`;
+  const upd=()=>dlg.querySelectorAll('tr[data-i]').forEach(tr=>{ const p=planCache[+tr.dataset.i]; const r=rows.find(x=>x.id===p.id); const c=SS.compute({gross_g:p.gross,tare_g:+tr.querySelector('.mg_tare').value||0,packaging_g:+tr.querySelector('.mg_pkg').value||0,net_weight_g:+tr.querySelector('.mg_nom').value||'',material:r.material,finish:r.finish,diameter_mm:r.diameter_mm||1.75}); tr.querySelector('.mg_left').innerHTML=`${c.net} g<br><span class="hint">${c.pct!==''?c.pct+'%':''}${c.warnings.length?' &#9888;':''}</span>`; });
+  dlg.addEventListener('input',upd); upd(); $('#mg_cancel').onclick=()=>dlg.close();
+  $('#mg_go').onclick=async()=>{
+    const ops=[]; dlg.querySelectorAll('tr[data-i]').forEach(tr=>{ if(!tr.querySelector('.mg_on').checked) return; const p=planCache[+tr.dataset.i], r=rows.find(x=>x.id===p.id);
+      const tare=+tr.querySelector('.mg_tare').value||0, pk=+tr.querySelector('.mg_pkg').value||0, nom=+tr.querySelector('.mg_nom').value||p.nominal; const cf=SS.splitColor(r.color,r.finish);
+      const c=SS.compute({gross_g:p.gross,tare_g:tare,packaging_g:pk,net_weight_g:nom,material:r.material,finish:cf.finish,diameter_mm:r.diameter_mm||1.75});
+      const t=SS.lookupTare(p.brand,nom); const patch={brand:p.brand,material:SS.normMaterial(r.material),color:cf.color,finish:cf.finish,net_weight_g:nom,tare_g:tare,tare_source:tare===t.g?'table':'manual',spool_type:t.type||'',packaging_g:pk,migrated_v3:'1',notes:r.notes||''};
+      const st=statePatch(c,p.when||new Date().toISOString());
+      ops.push({action:'upsert',spool:{id:p.id,...patch}}); ops.push({action:'weigh',spool_id:p.id,weighing:{ts:p.when,gross_g:c.gross,tare_g:tare,packaging_g:pk,net_g:c.net,pct:c.pct,metres:c.metres,source:'legacy-v2',note:'converted from v2 reading'},spool:st}); });
+    if(!ops.length) return dlg.close(); $('#mg_go').disabled=true; $('#mg_go').innerHTML='<span class="spin"></span>Converting';
+    try{ for(let i=0;i<ops.length;i+=40){ const r=await apiPost({action:'batch',ops:ops.slice(i,i+40)}); const bad=r.results.find(x=>!x.ok); if(bad) throw new Error(bad.error); }
+      dlg.close(); toast(`Converted ${ops.length/2} spools`,'ok'); await loadAll(); }catch(e){ $('#mg_go').disabled=false; $('#mg_go').textContent='Retry'; toast('Failed: '+e.message,'err',7000); }
+  };
+  dlg.showModal();
+}
+async function syncOverlay(){
+  try{ const ops=[]; for(const [id,ex] of Object.entries(OV.extras||{})){ if(rows.find(r=>r.id===id)) ops.push({action:'upsert',spool:{id,...ex}}); }
+    for(const [id,l] of Object.entries(OV.hist||{})){ if(!rows.find(r=>r.id===id)) continue; const s=OV.extras[id]||{}; l.forEach(w=>{ const {spool_id,...ww}=w; ops.push({action:'weigh',spool_id:id,weighing:ww,spool:statePatch({gross:ww.gross_g,net:ww.net_g,pct:ww.pct,metres:ww.metres},ww.ts)}); }); }
+    for(let i=0;i<ops.length;i+=40){ const r=await apiPost({action:'batch',ops:ops.slice(i,i+40)}); if(r.results.some(x=>!x.ok)) throw new Error(r.results.find(x=>!x.ok).error); }
+    OV.extras={}; OV.hist={}; saveOV(); toast('Synced','ok'); await loadAll(); }catch(e){ toast('Sync failed: '+e.message,'err',7000); }
+}
+
+// ---------- settings ----------
 const dlg=$('#dlg');
-function openSettings(){ $('#sProxy').value=cfg.proxy||''; $('#sKey').value=cfg.key||''; $('#sSheet').value=cfg.sheet||''; $('#sTare').value=cfg.tare??0; $('#sEffort').value=cfg.effort||'low'; $('#testOut').textContent=''; dlg.showModal(); }
+function openSettings(){ $('#sProxy').value=cfg.proxy||''; $('#sKey').value=cfg.key||''; $('#sSheet').value=cfg.sheet||''; $('#sEffort').value=cfg.effort||'low'; $('#testOut').textContent=''; dlg.showModal(); }
 $('#btnSettings').onclick=openSettings; $('#sClose').onclick=()=>dlg.close();
-function readSettings(){ return {proxy:cleanUrl($('#sProxy').value),key:$('#sKey').value.trim(),sheet:cleanUrl($('#sSheet').value),tare:+$('#sTare').value||0,effort:$('#sEffort').value}; }
-$('#sSave').onclick=async()=>{ cfg=readSettings(); S.set(cfg); dlg.close(); await checkAI(); await loadInventory(); };
-$('#sTest').onclick=async()=>{
-  const c=readSettings(), out=$('#testOut'); out.textContent='Testing...'; const lines=[];
-  try{ const r=await fetch(c.proxy+'/health',{headers:{Authorization:'Bearer '+c.key}}); const j=await r.json();
-    lines.push(r.ok?`AI proxy OK (Splash: ${j.splash})`:(r.status===401?'AI proxy reachable, but the secret is wrong':'AI proxy error '+r.status)); }
-  catch(e){ lines.push('AI proxy unreachable: is the Mac awake and the tunnel running?'); }
-  if(c.sheet){ try{ const r=await fetch(c.sheet+'?action=ping'); const j=await r.json(); lines.push(j.ok?'Sheet web app OK':'Sheet web app error'); }catch(e){ lines.push('Sheet web app unreachable: check the URL and that access is "Anyone"'); } }
-  else lines.push('No Sheet URL: this device only');
-  out.innerHTML=lines.map(esc).join('<br>');
-};
-$('#sReset').onclick=()=>{ if(confirm('Forget the proxy secret and URLs on this device? Your Sheet is not touched.')){ localStorage.removeItem('spoolshelf.v2'); cfg={}; dlg.close(); checkAI(); loadInventory(); } };
-
+const readSettings=()=>({...cfg,proxy:cleanUrl($('#sProxy').value),key:$('#sKey').value.trim(),sheet:cleanUrl($('#sSheet').value),effort:$('#sEffort').value});
+$('#sSave').onclick=async()=>{ cfg=readSettings(); LS.set('spoolshelf.v2',cfg); dlg.close(); await checkAI(); await loadAll(); };
+$('#sTest').onclick=async()=>{ const c=readSettings(), out=$('#testOut'); out.textContent='Testing...'; const L=[];
+  try{ const r=await fetch(c.proxy+'/health',{headers:{Authorization:'Bearer '+c.key}}); const j=await r.json(); L.push(r.ok?`AI proxy OK (Splash: ${j.splash})`:(r.status===401?'AI proxy reachable, but the secret is wrong':'AI proxy error '+r.status)); }catch{ L.push('AI proxy unreachable: is the Mac awake and the tunnel running?'); }
+  if(c.sheet){ try{ const j=await (await fetch(c.sheet+'?action=ping')).json(); L.push(j.ok?`Sheet web app OK, script version ${j.version||2}${(j.version||2)<3?' (old: update it for delete/move/history)':''}`:'Sheet web app error'); }catch{ L.push('Sheet web app unreachable: check the URL and that access is "Anyone"'); } } else L.push('No Sheet URL set');
+  out.innerHTML=L.map(esc).join('<br>'); };
+$('#sReset').onclick=()=>{ if(confirm('Forget the proxy secret and URLs on this device? Your Sheet is not touched.')){ localStorage.removeItem('spoolshelf.v2'); cfg={}; dlg.close(); checkAI(); loadAll(); } };
 async function checkAI(){
   if(!cfg.proxy||!cfg.key){ pill($('#pillAI'),'AI: set up','warn'); return; }
-  try{ const r=await fetch(cleanUrl(cfg.proxy)+'/health',{headers:{Authorization:'Bearer '+cfg.key},cache:'no-store'});
-    if(r.status===401) return pill($('#pillAI'),'AI: wrong secret','bad');
-    const j=await r.json(); pill($('#pillAI'), j.splash==='ready'?'AI: ready':'AI: model '+j.splash, j.splash==='ready'?'ok':'warn');
-  }catch{ pill($('#pillAI'),'AI: Mac offline','bad'); }
+  try{ const r=await fetch(cleanUrl(cfg.proxy)+'/health',{headers:{Authorization:'Bearer '+cfg.key},cache:'no-store'}); if(r.status===401) return pill($('#pillAI'),'AI: wrong secret','bad'); const j=await r.json(); pill($('#pillAI'), j.splash==='ready'?'AI: ready':'AI: model '+j.splash, j.splash==='ready'?'ok':'warn'); }catch{ pill($('#pillAI'),'AI: Mac offline','bad'); }
 }
-window.__spoolshelf = {normalize, matchScore, parseJson}; // for tests
-checkAI(); loadInventory();
-if(!cfg.proxy) setTimeout(()=>{ if(!dlg.open && !cfg.proxy) toast('First time? Open Settings (the gear) or scan the setup QR','',6000); },800);
+['dlgEdit','dlgMove','dlgMig'].forEach(id=>$('#'+id).addEventListener('click',e=>{ if(e.target.id===id) e.target.close(); }));
+
+(async function init(){
+  try{ const d=await (await fetch('data/spooldata.json?v=3')).json(); SS.init(d); $('#attrib').textContent=d.attribution||''; }catch(e){ console.warn('no spool data',e); }
+  window.__ss = {rows:()=>rows, cap:()=>cap, OV:()=>OV};
+  checkAI(); await loadAll();
+  if(!cfg.proxy) setTimeout(()=>{ if(!dlg.open && !cfg.proxy) toast('First time? Open Settings (the gear) or scan the setup QR','',6000); },800);
+})();
 </script>
 </body>
 </html>
