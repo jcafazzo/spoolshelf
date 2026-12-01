@@ -8,15 +8,16 @@ function mkSheet(name, rows) { const s = { name, data: rows.map(r => r.slice()),
     setValues: v => v.forEach((row, i) => { s.data[r - 1 + i] = s.data[r - 1 + i] || []; row.forEach((x, j) => { s.data[r - 1 + i][c - 1 + j] = x; }); }) }),
   appendRow: row => s.data.push(row.slice()), deleteRow: n => s.data.splice(n - 1, 1) }; return s; }
 const book = { Spools: mkSheet('Spools', [V2, ['sp-1','Elegoo','PLA','Red','Silk',1.75,1000,'','CANVAS 4','Elegoo PLA Red Copper','keep me','x'], ['sp-2','','PLA','Blue','',1.75,250,325,'','','','2026-11-29T02:00:00Z']]) };
-let uid = 0;
+let uid = 0; const props = { BOT_TOKEN: null }; // test-only token, set below; the real one lives in Script properties
 const ctx = { SpreadsheetApp: { getActive: () => ({ getSheetByName: n => book[n] || null, insertSheet: n => (book[n] = mkSheet(n, [])) }) },
   ContentService: { createTextOutput: s => ({ s, setMimeType() { return this; } }), MimeType: { JSON: 1 } },
-  LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, Utilities: { getUuid: () => String(++uid).padStart(8, '0') + '-ffff' }, Date, JSON, String, Number, isNaN, Object, Array };
+  LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+  PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k === 'BOT_TOKEN' ? props.BOT_TOKEN : null) }) }, Utilities: { getUuid: () => String(++uid).padStart(8, '0') + '-ffff' }, Date, JSON, String, Number, isNaN, Object, Array };
 vm.createContext(ctx); vm.runInContext(code, ctx);
 const get = p => JSON.parse(ctx.doGet({ parameter: p }).s), post = o => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(o) } }).s);
 
 // v2-shaped reads keep working, version advertised
-assert.equal(get({ action: 'ping' }).version, 3);
+assert.equal(get({ action: 'ping' }).version, 4);
 let r = get({}); assert(r.ok && r.rows.length === 2 && r.rows[0].notes === 'keep me'); assert(!('_row' in r.rows[0]));
 // migrate adds columns on the right, keeps old data
 r = post({ action: 'migrate' }); assert(r.ok && r.added.includes('tare_g'));
@@ -46,4 +47,5 @@ assert.equal(post({ action: 'delete', id: 'sp-1' }).ok, false);
 // batch + bad input
 r = post({ action: 'batch', ops: [{ action: 'upsert', spool: { id: newId, notes: 'batched' } }, { action: 'bogus' }] }); assert(r.ok && r.results[0].ok && !r.results[1].ok);
 assert.equal(ctx.doPost({ postData: { contents: '{bad' } }).s.includes('"ok":false'), true);
-console.log('Code.gs v3 mock tests passed');
+console.log('Code.gs v3 regression tests passed (on v4 script)');
+await import('./test-codegs-v4.mjs').then(m => m.run({ ctx, book, get, post, props }));

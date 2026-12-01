@@ -167,5 +167,139 @@
     return { pkg, id: row.id, gross, nominal, nominalGuessed: guessed, brand: brand.name, brandFixed: brand.how === 'fuzzy' || brand.how === 'alias' ? brand.name : '', tare: t, calc: c, finish: normFinish(row.finish), when: row.updated_at };
   }
 
-  return { init, key, num, round, canonBrand, normMaterial, normFinish, splitColor, densityFor, gPerMetre, metres, lookupTare, standardSizes, compute, toGrams, sanitizeNominal, matchScore, legacyPlan, FINISHES, NOMINALS, get data() { return DATA; }, lev };
+  // =====================================================================================
+  // v4: estimates without a scale, product identity, thresholds, reorder links, prices
+  // =====================================================================================
+  const truthy = v => v === true || /^(true|1|yes|y)$/i.test(String(v == null ? '' : v).trim());
+
+  /** Normalised identity of a spool row. Handles "White Matte" (finish written after the colour). */
+  function identity(row) {
+    const brand = canonBrand((row && row.brand) || '').name;
+    const material = normMaterial(row && row.material);
+    let { color, finish } = splitColor(row && row.color, row && row.finish);
+    const m = /^(.+?)\s+(silk|matte|wood)$/i.exec(color);
+    if (m && (!finish || finish === 'Basic')) { color = m[1]; finish = normFinish(m[2]); }
+    return { brand, material, finish: finish || '', color };
+  }
+  const slug = s => String(s || '').toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[^a-z0-9+]+/g, '-').replace(/^-+|-+$/g, '');
+  /** product_key = brand|material|finish|colour, e.g. "elegoo|pla|silk|white". A blank finish counts as basic. */
+  function productKey(row) {
+    const i = identity(row);
+    return [slug(i.brand), slug(i.material), slug(i.finish || 'basic'), slug(i.color)].join('|');
+  }
+  /** The saved product for a spool: explicit product_key, else computed key, else (brand unknown) a unique brand-less match. */
+  function findProduct(row, products) {
+    const list = products || [];
+    if (row && row.product_key) { const p = list.find(x => x.product_key === row.product_key); if (p) return p; }
+    const k = productKey(row), exact = list.find(x => x.product_key === k);
+    if (exact) return exact;
+    const parts = k.split('|');
+    if (!parts[0]) { const rest = parts.slice(1).join('|'); const c = list.filter(x => String(x.product_key).split('|').slice(1).join('|') === rest); if (c.length === 1) return c[0]; }
+    return null;
+  }
+  /** Low-stock threshold: spool override, then the product, then the global default (100 g). */
+  function thresholdFor(row, product, defaultLow) {
+    const s = num(row && row.low_threshold_g); if (s !== '' && s > 0) return { g: s, source: 'spool' };
+    const p = num(product && product.low_threshold_g); if (p !== '' && p > 0) return { g: p, source: 'product', label: product.label || '' };
+    const d = num(defaultLow); return { g: d !== '' && d > 0 ? d : 100, source: 'default' };
+  }
+  /** Where the remaining number came from: new | printed | rough | legacy-weigh | unknown. */
+  function estimateKind(row) {
+    const src = String((row && row.est_source) || '').toLowerCase().trim();
+    if (src) return src;
+    if (row && row.last_weighed_at) return 'legacy-weigh';
+    const r = num(row && row.remaining_g), n = num(row && row.net_weight_g);
+    if (r === '') return 'unknown';
+    if (n !== '' && r === n) return 'unknown'; // a "remaining = full" placeholder that was never weighed
+    return 'rough';
+  }
+  /** v3 artefact: the scale reading was below the tare, so the row shows 0 g without being confirmed empty. */
+  function isTareArtefact(row) {
+    if (estimateKind(row) !== 'legacy-weigh') return false;
+    const g = num(row.gross_g), t = num(row.tare_g), p = num(row.packaging_g) || 0, r = num(row.remaining_g);
+    return g !== '' && t !== '' && g < t + p && (r === '' || r <= 0);
+  }
+  function remainingMetres(row, grams) {
+    const g = num(grams); if (g === '' || g <= 0) return 0;
+    const d = num(row && row.density) || ((densityFor(row && row.material, row && row.finish) || { d: 1.24 }).d) || 1.24;
+    return round(metres(g, d, num(row && row.diameter_mm) || 1.75), 0);
+  }
+  /** Eyeball picker values (no scale). */
+  function roughGrams(level, net) {
+    const n = num(net) || 1000;
+    return { full: n, '3/4': round(n * 0.75), '1/2': round(n * 0.5), '1/4': round(n * 0.25), nearly: Math.min(30, round(n * 0.1)) }[level];
+  }
+
+  // ---------- Amazon.ca / seller links ----------
+  const isAsin = s => /^[A-Z0-9]{10}$/.test(String(s || ''));
+  function parseAsin(input) {
+    const s = String(input || '').trim();
+    if (isAsin(s.toUpperCase()) && /^[A-Za-z0-9]{10}$/.test(s)) return s.toUpperCase();
+    const m = /\/(?:dp|gp\/product|gp\/aw\/d|exec\/obidos\/ASIN|o\/ASIN)\/([A-Za-z0-9]{10})(?=[/?#]|$)/.exec(s);
+    return m ? m[1].toUpperCase() : '';
+  }
+  const amazonDpUrl = asin => isAsin(asin) ? 'https://www.amazon.ca/dp/' + asin : '';
+  /** One cart-add link for one or more ASINs. Amazon shows its own confirmation page; nothing is bought. */
+  function amazonCartUrl(items) {
+    const list = (Array.isArray(items) ? items : [items]).map(x => typeof x === 'string' ? { asin: x, qty: 1 } : x)
+      .filter(x => x && isAsin(x.asin));
+    if (!list.length) return '';
+    return 'https://www.amazon.ca/gp/aws/cart/add.html?' + list.map((x, i) => `ASIN.${i + 1}=${x.asin}&Quantity.${i + 1}=${Math.max(1, parseInt(x.qty, 10) || 1)}`).join('&');
+  }
+  const TRACKING = /^(utm_|tag$|ref$|ref_$|linkcode$|linkid$|camp$|creative|ascsubtag$|psc$|th$|smid$|fbclid$|gclid$)/i;
+  /** Pasted shop URL -> {seller_key, seller_label, url, asin}. Strips tracking/affiliate params. null if not a web link. */
+  function parseSellerLink(input, label) {
+    let u; try { u = new URL(String(input || '').trim()); } catch (e) { return null; }
+    if (!/^https?:$/.test(u.protocol)) return null;
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    let seller_key, seller_label, asin = '';
+    if (host === 'amazon.ca' || host.endsWith('.amazon.ca')) { seller_key = 'amazon.ca'; seller_label = 'Amazon.ca'; asin = parseAsin(u.pathname); }
+    else if (host === 'ca.elegoo.com') { seller_key = 'elegoo.ca'; seller_label = 'ELEGOO CA'; }
+    else if (host === 'us.elegoo.com' || host === 'elegoo.com') { seller_key = 'elegoo.us'; seller_label = 'ELEGOO US'; }
+    else { seller_key = 'other:' + host.replace(/[^a-z0-9.]+/g, '-'); seller_label = String(label || '').trim() || host; }
+    if (label && String(label).trim()) seller_label = String(label).trim();
+    let url;
+    if (asin) url = amazonDpUrl(asin);
+    else { [...u.searchParams.keys()].forEach(k => { if (TRACKING.test(k)) u.searchParams.delete(k); }); u.hash = ''; url = u.toString(); }
+    return { seller_key, seller_label, url, asin };
+  }
+
+  // ---------- prices / landed cost / the 15% rule ----------
+  function fmtMoney(currency, v) {
+    const n = num(v); if (n === '') return '';
+    const c = String(currency || '').toUpperCase(), p = { CAD: 'CA$', USD: 'US$', EUR: '€', GBP: '£' }[c];
+    return (p || (c ? c + ' ' : '$')) + n.toFixed(2);
+  }
+  /** Item + shipping, only when shipping is actually known. */
+  function landedTotal(o) {
+    if (!o || !truthy(o.shipping_known)) return null;
+    const t = num(o.total); if (t !== '') return t;
+    const p = num(o.price), s = num(o.shipping); return p !== '' ? round(p + (s === '' ? 0 : s), 2) : null;
+  }
+  /** Landed total in CAD: the CAD total itself, or a CAD figure stored with the check. Never a guessed conversion. */
+  function landedCad(o) {
+    const t = landedTotal(o); if (t == null) return null;
+    if (String(o.currency || '').toUpperCase() === 'CAD') return t;
+    const c = num(o.cad_total); if (c !== '') return c;
+    const fx = num(o.fx_to_cad); return fx !== '' && fx > 0 ? round(t * fx, 2) : null;
+  }
+  function packGrams(o) { const g = num(o && o.pack_g); if (g === '' || g <= 0) return null; return g * (num(o.pack_qty) || 1); }
+  /** "15%+ cheaper" only when both landed totals are known in CAD, shipping is known on both sides and pack sizes match. */
+  function cheaperFlag(amazon, other) {
+    const no = reason => ({ flag: false, pct: null, reason });
+    if (!amazon || !other) return no('missing offer');
+    if (num(amazon.price) === '' || num(other.price) === '') return no('no price');
+    if (!truthy(amazon.shipping_known) || !truthy(other.shipping_known)) return no('shipping unknown');
+    const a = landedCad(amazon), b = landedCad(other);
+    if (a == null || b == null) return no('currency not comparable');
+    const pa = packGrams(amazon), pb = packGrams(other);
+    if (pa == null || pb == null || Math.abs(pa - pb) > Math.max(pa, pb) * 0.01) return no('pack size differs');
+    if (!(a > 0)) return no('no price');
+    const pct = round((1 - b / a) * 100, 1);
+    return { flag: b <= a * 0.85 + 1e-9, pct, reason: b <= a * 0.85 + 1e-9 ? 'cheaper' : 'not 15% cheaper' };
+  }
+
+  return { init, key, num, round, canonBrand, normMaterial, normFinish, splitColor, densityFor, gPerMetre, metres, lookupTare, standardSizes, compute, toGrams, sanitizeNominal, matchScore, legacyPlan, FINISHES, NOMINALS, get data() { return DATA; }, lev,
+    truthy, identity, productKey, findProduct, thresholdFor, estimateKind, isTareArtefact, remainingMetres, roughGrams,
+    isAsin, parseAsin, amazonDpUrl, amazonCartUrl, parseSellerLink, fmtMoney, landedTotal, landedCad, packGrams, cheaperFlag };
 });
