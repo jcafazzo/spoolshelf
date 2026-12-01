@@ -135,6 +135,18 @@ dialog h3{margin:0 0 6px;font-size:18px}dialog p{color:#c5cad3;margin:6px 0}
 .spin{display:inline-block;width:16px;height:16px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:s 1s linear infinite;vertical-align:-3px;margin-right:6px}
 @keyframes s{to{transform:rotate(360deg)}}
 .empty-note{color:var(--muted);text-align:center;padding:24px 8px;font-size:15px;grid-column:1/-1}
+.est .hd{display:flex;gap:12px;align-items:center;margin-bottom:6px}.est .hd .thumb{width:84px;height:84px}
+.est .hd>div{flex:1;min-width:0}
+.est .what{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}
+.est .what span{font-size:13px;border:1px solid var(--line);border-radius:99px;padding:4px 10px;color:#c5cad3;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.est .capc{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}.est .capc .chip{padding:8px 12px}
+.est .num{font-size:24px;font-weight:700;line-height:1.25}.est .num small{font-size:14px;color:var(--muted);font-weight:400}
+.est .rough{display:inline-block;font-size:12px;color:var(--amber);border:1px dashed #6b5222;border-radius:6px;padding:1px 6px;margin-right:6px;vertical-align:2px}
+.est input[type=range]{width:100%;height:44px;margin:4px 0 0;accent-color:var(--accent);touch-action:pan-y}
+.est .setv{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:15px}.est .setv b{font-size:18px}
+.est .why{font-size:13px;color:var(--muted);margin-top:4px}
+.est .bad{background:#2a2414;border:1px solid #6b5222;color:#ffd9a0;border-radius:12px;padding:10px 12px;font-size:15px}
+.twin{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.twin button{margin-top:0;min-width:0;white-space:normal}
 .thumb{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--line);flex:none}
 .conf{font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--line)}.conf.high{color:var(--ok)}.conf.medium{color:var(--amber)}.conf.low{color:var(--red)}
 .match{display:flex;gap:10px;align-items:flex-start;padding:12px;min-height:48px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:var(--bg2);font-size:15px;cursor:pointer;overflow-wrap:anywhere}
@@ -255,6 +267,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
 
 
 <input id="photo" type="file" accept="image/*">
+<input id="photoCam" type="file" accept="image/*" capture="environment">
 <dialog id="sheet"></dialog>
 <dialog id="dlgEdit"></dialog>
 
@@ -559,7 +572,7 @@ function usageLine(u, withSpool){
   const meta=[u.tray!==''&&u.tray!=null?esc(slotOfUsage(u.tray)):'', u.slicer_tool&&u.slicer_tool!==('T'+u.tray)?'sliced '+esc(u.slicer_tool):'', esc(u.source||''), u.outcome&&u.outcome!=='complete'&&u.outcome!=='adjust'?esc(u.outcome):'', u.status==='undone'?'undone':''].filter(Boolean).join(' · ');
   const btns = u.status==='applied' ? `<button class="sm ghost" data-act="undoUsage" data-id="${esc(u.id)}">Undo</button>${u.source!=='manual'?`<button class="sm ghost" data-act="assignUsage" data-id="${esc(u.id)}">Move</button>`:''}`
     : u.status==='unmatched' ? `<button class="sm" data-act="assignUsage" data-id="${esc(u.id)}">Assign</button><button class="sm ghost" data-act="undoUsage" data-id="${esc(u.id)}">Dismiss</button>` : '';
-  return `<div class="h ${u.status==='undone'?'undone':''}"><div>${who}${esc(shortJob(u.job_name)||'Print')}<small>${u.started_at&&u.ended_at?`${esc(fmtDT(u.started_at))} → ${esc(fmtDT(u.ended_at))}`:esc(fmtDT(u.ended_at||u.created_at))}${meta?' · '+meta:''}</small>${u.note&&u.status!=='applied'?`<small>${esc(u.note)}</small>`:''}</div><div style="text-align:right"><span class="${g>=0?'neg':'pos'}">${sign}${gfmt(g)}</span><div>${btns}</div></div></div>`;
+  return `<div class="h ${u.status==='undone'?'undone':''}"><div>${who}${esc((u.source==='manual'?String(u.job_name||''):shortJob(u.job_name))||'Print')}<small>${u.started_at&&u.ended_at?`${esc(fmtDT(u.started_at))} → ${esc(fmtDT(u.ended_at))}`:esc(fmtDT(u.ended_at||u.created_at))}${meta?' · '+meta:''}</small>${u.note&&u.status!=='applied'?`<small>${esc(u.note)}</small>`:''}</div><div style="text-align:right">${g===0?'<span class="muted">0 g</span>':`<span class="${g>=0?'neg':'pos'}">${sign}${gfmt(g)}</span>`}<div>${btns}</div></div></div>`;
 }
 function renderActivity(){
   const list=usage.slice().sort((a,b)=>String(uTime(b)).localeCompare(String(uTime(a))));
@@ -610,7 +623,8 @@ function openDetail(id){
       ${e.zero?`<div class="acts2"><button class="d" data-act="markEmpty" data-id="${esc(r.id)}">Mark empty</button><button data-act="adjust" data-id="${esc(r.id)}" data-preset="nearly">Still has some</button></div>`:''}
       ${V4()?`<div class="sect"><span>Where is it</span></div><div class="seg">${[null,0,1,2,3].map(x=>`<button class="${x===t?'on':''}" data-act="setTray" data-id="${esc(r.id)}" data-tray="${x==null?'':x}">${x==null?'Shelf':'Slot '+(x+1)}</button>`).join('')}</div>`:''}
       <div class="sect"><span>Adjust remaining (no scale)</span></div>${adjustSeg(r)}
-      <div class="fine">Writes a manual entry so the history explains the jump.</div>`:''}
+      <button class="full" data-act="estPhoto" data-id="${esc(r.id)}">📷 Estimate from photo</button>
+      <div class="fine">Writes a manual entry so the history explains the jump. A photo gives a rough estimate you can nudge before saving.</div>`:''}
     <div class="sect"><span>Usage history</span>${V4()?'<button class="link" data-act="go" data-view="Activity">All activity</button>':''}</div>
     <div class="card hist">${hist.length?hist.map(x=>x.h).join(''):'<div class="fine">No history yet.</div>'}</div>
     ${e.st==='active'?`<button class="d full" data-act="markEmpty" data-id="${esc(r.id)}">Mark empty</button>`:`<button class="p full" data-act="restore" data-id="${esc(r.id)}">Undo: back to active</button>${statusOf(r)==='empty'?`<button class="full" data-act="toggleReorder" data-id="${esc(r.id)}">${SS.truthy(r.reorder)?'Remove from reorder list':'Add to reorder list'}</button>`:''}`}
@@ -663,6 +677,7 @@ function openTrayMenu(id){
     <button class="d full" data-act="markEmpty" data-id="${esc(id)}">Mark empty</button>
     <button class="full" data-act="swap" data-tray="${t}">Swap spool</button>
     <button class="full" data-act="adjust" data-id="${esc(id)}">Adjust remaining</button>
+    <button class="full" data-act="estPhoto" data-id="${esc(id)}">📷 Estimate from photo</button>
     <button class="full" data-act="setTray" data-id="${esc(id)}" data-tray="">Take out (back to shelf)</button>
     <button class="full" data-act="detail" data-id="${esc(id)}">Details &amp; history</button>
     <button class="full ghost" data-close>Close</button>`);
@@ -755,9 +770,9 @@ function openAdd(){
   const keys=[...new Set([...products.map(p=>p.product_key),...rows.filter(r=>!isActive(r)).map(pkeyOf)])].filter(k=>!/^test\|/.test(k));
   openSheet(`<h3>Add a spool</h3>
     ${V4()&&keys.length?`<div class="sect"><span>New spool arrived (saved product)</span></div><div class="list">${keys.map(k=>{ const t=tplOf(k), p=products.find(x=>x.product_key===k); return `<div class="row" data-act="arrived" data-key="${esc(k)}">${sw(t)}<div class="n"><div class="nm">${esc((p&&p.label)||title(t)||k)}</div></div><div class="w">›</div></div>`; }).join('')}</div>`:''}
-    <button class="p full" id="adScan">📷 Scan the label</button><button class="full" id="adHand">Enter by hand</button><button class="full ghost" data-close>Cancel</button>
-    <div class="fine">Scanning reads the label only (brand, material, colour, finish, diameter, net weight). No scale.</div>`, s=>{
-    s.querySelector('#adScan').onclick=()=>{ closeSheet(); $('#photo').click(); };
+    <button class="p full" id="adScan">📷 Scan label / estimate from photo</button><button class="full" id="adHand">Enter by hand</button><button class="full ghost" data-close>Cancel</button>
+    <div class="fine">One photo reads the label (brand, material, colour, finish, diameter, net weight) and, if the reel is in view, roughly how much is left. No scale.</div>`, s=>{
+    s.querySelector('#adScan').onclick=()=>openPhotoPick({mode:'add'});
     s.querySelector('#adHand').onclick=()=>{ closeSheet(); openEditor({}); };
   });
 }
@@ -806,7 +821,7 @@ const ACT = {
   ordered:d=>{ if(needV4()) return; const x=RG[d.key], on=!(x&&x.product&&x.product.ordered_at); run({action:'product_upsert',product:{product_key:d.key,...(x&&!x.product?{label:productLabel(x)}:{}),ordered_at:on?new Date().toISOString():''}}, on?'Marked as ordered':'Not ordered'); },
   rmOffer:d=>{ closeSheet(); run({action:'offer_upsert',remove:true,offer:{product_key:d.key,seller_key:d.seller}}, 'Link removed'); },
   edit:d=>{ closeSheet(); openEditor({row:byId(d.id)}); }, merge:d=>openMerge(d.id), del:d=>deleteSpool(d.id),
-  fixSlot:d=>openFixSlot(d.id), dups:d=>openDups(d.ids),
+  fixSlot:d=>openFixSlot(d.id), dups:d=>openDups(d.ids), estPhoto:d=>openPhotoPick({mode:'spool',id:d.id}),
   saveLow:()=>{ const v=num($('#sLow').value); if(!(v>0)) return toast('Enter grams above 0','err'); run({action:'set_setting',key:'default_low_g',value:v}, `Low-stock default: ${v} g`); },
 };
 document.addEventListener('click',e=>{ const el=e.target.closest('[data-act]'); if(!el) return; const fn=ACT[el.dataset.act]; if(!fn) return; e.preventDefault(); e.stopPropagation(); fn(el.dataset, e); });
@@ -831,6 +846,28 @@ Rules:
 - diameter_mm is usually 1.75 or 2.85.
 - Ignore any kitchen or postal scale in the photo: do not read it.
 - Use null for anything you cannot actually see. notes: one short sentence on what you based this on.`;
+// One call per photo: what the spool is (same fields as SCAN_PROMPT) + reel geometry as ratios. Grams are computed in lib.js, never by the model.
+const ESTIMATE_PROMPT=`You look at ONE photo of a 3D-printer filament spool and report (a) what it is and (b) the reel's geometry, so a program can work out how much filament is left. Reply with ONE JSON object and nothing else, using exactly these keys:
+{"brand":string|null,"material":string|null,"color":string|null,"finish":string|null,"diameter_mm":number|null,"net_weight_g":number|null,"printer_label":string|null,"notes":string,"confidence":"high"|"medium"|"low",
+"reel_visible":boolean,"spool_count":number,"view":"side"|"front"|"angled"|"unclear","flanges_visible":boolean,"filament_visible":boolean,"reel_type":"plastic"|"cardboard"|"none"|"unknown","reel_size":"mini"|"standard"|"large"|"unknown",
+"wound_ratio":number|null,"hub_ratio":number|null,"fill_look":"full"|"most"|"half"|"low"|"empty"|"unknown","fill_confidence":"high"|"medium"|"low","unusable_reason":null|"no_reel"|"no_edges"|"hidden"|"blurry","fill_note":string}
+Part (a), what it is:
+- brand: copy the printed brand letter by letter. Common brands: ${BRANDS_HINT}. If it is one of them, use exactly that spelling. A brand that is not clearly printed is null; never guess one.
+- material is the base polymer only: PLA, PLA+, PETG, ABS, ASA, TPU, PA, PC, or a blend such as PETG-CF or PLA-CF. "Silk", "Matte", "Wood", "Metallic" belong in finish. finish is one of: Basic, Matte, Silk, Glossy, Wood, Metal, Carbon fibre, Glow, Transparent, Sparkle, Marble, Rainbow, or null. color is a plain colour name of the FILAMENT (not of the reel).
+- net_weight_g: the filament weight printed on a label or box ("NET WT", "1KG", "250G"). null if no such text is readable. Never infer it from the size of the reel.
+- Ignore any kitchen or postal scale in the photo. Use null for anything you cannot actually see. notes: one short sentence.
+Part (b), geometry. The reel has two round flanges (the discs), a hub (the barrel the filament is wound on; not the small centre hole) and the wound filament between the flanges.
+- view: "side" = the reel's rim faces the camera (you look along the flanges and see the filament stack between them); "front" = a flange faces the camera (you see circles); "angled" = in between, flanges look like ellipses; "unclear" = you cannot tell.
+- Measure three diameters along the SAME straight line through the reel centre, as fractions of the flange's outer diameter (the flange = 1.0). For ellipses, measure along the longest axis of the ellipse (it is not foreshortened). In a side view measure heights perpendicular to the axle.
+  wound_ratio = outer diameter of the wound filament / flange diameter (a full reel is about 0.85-0.97; an empty reel equals hub_ratio).
+  hub_ratio = hub (core barrel) outer diameter / flange diameter, typically 0.4-0.6 for 1 kg reels and larger for mini reels. null if the hub is hidden by filament.
+  Look carefully where the filament stops: measure its outermost layer, not the flange edge and not the label.
+- reel_size: "mini" (about 12-14 cm across, 250 g), "standard" (about 20 cm, 1 kg), "large" (2-3 kg), from the reel's proportions and any scale cues.
+- fill_look: your overall impression of how full the reel is, for a cross-check.
+- If there is no reel (a loose coil or refill, a closed box, only a label), set reel_visible false, unusable_reason "no_reel" and wound_ratio null.
+- If the flange edges are out of frame or cut off: unusable_reason "no_edges". If an opaque flange, bag or box hides where the filament stops: "hidden". If the photo is too blurred or dark: "blurry". In these cases wound_ratio is null. Never make up a ratio you cannot see.
+- If there are several spools, describe the largest, most central one and set spool_count.
+- fill_confidence: how sure you are of wound_ratio. fill_note: ONE short plain sentence on what you measured or why you could not (e.g. "Side view; winding reaches close to the flange rims").`;
 async function callAI(prompt,user,dataUrl){
   const base=cleanUrl(cfg.proxy); if(!base||!cfg.key) throw new Error('AI proxy not set up: open Settings');
   const t0=performance.now();
@@ -847,21 +884,111 @@ function fromScan(o){
   if(f.diameter_mm>5) f.diameter_mm=Math.round(f.diameter_mm)/1000;
   return {f, info:{brandFixed:brand.how==='fuzzy'?`brand read as "${o.brand}", corrected to ${brand.name}`:'', nomNote:nom.note, confidence:['high','medium','low'].includes(o.confidence)?o.confidence:'medium', secs:o.__secs, modelNotes:o.notes||''}};
 }
-$('#photo').addEventListener('change',async e=>{
+// ---------- photo: label + how much is left (one Inkling call) ----------
+// The photo is resized in the browser, sent only to Joe's Mac proxy, kept in memory for the thumbnail, never stored.
+let PHOTO={mode:'add'};
+function openPhotoPick(target){
+  PHOTO=target||{mode:'add'}; const r=PHOTO.mode==='spool'?byId(PHOTO.id):null;
+  openSheet(`<h3>${r?`How much ${esc(shortName(r))} is left?`:'Scan label / estimate from photo'}</h3>
+    <p>${r?'':'One photo reads the label and, if the reel is in view, estimates what is left. '}Best: the whole reel in the frame, straight at the side of the reel, in good light, out of the bag.</p>
+    <div class="twin"><button class="p" id="phCam">📷 Take photo</button><button id="phLib">Choose photo</button></div>
+    <button class="full ghost" data-close>Cancel</button>
+    <div class="fine">The photo goes only to Inkling on your Mac and is not saved anywhere. Usually 20–60 s.</div>`, s=>{
+    s.querySelector('#phCam').onclick=()=>{ closeSheet(); $('#photoCam').click(); };
+    s.querySelector('#phLib').onclick=()=>{ closeSheet(); $('#photo').click(); };
+  });
+}
+async function onPhoto(e){
   const file=e.target.files[0]; e.target.value=''; if(!file) return;
+  const target=PHOTO, row=target.mode==='spool'?byId(target.id):null;
+  if(target.mode==='spool' && !row) return;
   const busy=$('#busy'); busy.hidden=false; const t0=Date.now(); busy.innerHTML='<span class="spin"></span>Preparing photo…';
-  const tick=setInterval(()=>{ busy.innerHTML=`<span class="spin"></span>Reading the label with Inkling on your Mac… ${Math.round((Date.now()-t0)/1000)}s <span class="muted">(usually 10–30 s)</span>`; },500);
-  try{ const du=await resizeImage(file); const o=await callAI(SCAN_PROMPT,'Read the filament label in this photo.',du); clearInterval(tick); busy.hidden=true;
-    const {f,info}=fromScan(o); info.thumb=du; openEditor({scan:{f,info}}); toast(`Read in ${info.secs.toFixed(1)} s: check the details`,'ok');
+  const tick=setInterval(()=>{ busy.innerHTML=`<span class="spin"></span>Looking at the ${row?'spool':'photo'} with Inkling on your Mac… ${Math.round((Date.now()-t0)/1000)}s <span class="muted">(usually 20–60 s)</span>`; },500);
+  try{ const du=await resizeImage(file); const o=await callAI(ESTIMATE_PROMPT,'Identify this spool and measure its reel.',du); clearInterval(tick); busy.hidden=true;
+    const {f,info}=fromScan(o); info.thumb=du;
+    const est=SS.photoEstimate(o,{spool:row||{}});
+    if(row) openEstimate({row, est, f, info});
+    else { if(f.net_weight_g==='') f.net_weight_g=est.capacity.g; openEditor({scan:{f,info,est}}); }
+    toast(`Done in ${info.secs.toFixed(1)} s: check it before saving`,'ok');
   }catch(err){ clearInterval(tick); busy.hidden=true; toast(err.message||String(err),'err',7000); }
-});
+}
+['#photo','#photoCam'].forEach(sel=>$(sel).addEventListener('change',onPhoto));
+
+/** Estimate state shared by the estimate sheet and the add-spool editor. */
+function estState(est, capFile){ return {base:est, est, cap:est.capacity.g, capFile:num(capFile), g:est.usable?est.grams:null, touched:false}; }
+const capWords = c => ({label:'from the label', spool:'as on file', reel:'guessed from the reel size, not on the label', default:'not on the label: assumed', chosen:'you picked'})[c.source]||'';
+const QUICK=[['full','Full'],['3/4','¾'],['1/2','½'],['1/4','¼'],['nearly','Nearly empty']];
+function estBlockHtml(E, row){
+  const e=E.est, cap=E.cap, mm=e.capacity.mismatch;
+  const sliderVal = E.g!=null ? E.g : Math.round(cap/2/5)*5;
+  const metres = g => SS.remainingMetres(row||{}, g);
+  return `<div class="fine" style="margin-top:4px">Full spool: <b>${esc(sizeLabel(cap))}</b> · ${esc(capWords(e.capacity))}${mm?` <span class="warn">(label ${esc(sizeLabel(mm.label))}, on file ${esc(sizeLabel(mm.spool))})</span>`:''}. Not right? Tap the size:</div>
+    <div class="capc" role="group" aria-label="Full spool size">${SS.capacityChips(cap).map(c=>`<button class="chip ${c.on?'on':''}" data-cap="${c.g}" aria-pressed="${c.on}">${esc(c.label)}</button>`).join('')}</div>
+    ${e.usable?`<div class="card" style="margin:8px 0 0"><div class="num">~${e.grams} g left <small>of ${esc(sizeLabel(cap))} · ~${e.pct}% · ~${metres(e.grams)} m</small></div>
+      <div style="margin-top:4px"><span class="rough">rough photo estimate</span><span class="conf ${e.confidence}">${e.confidence} confidence</span></div>
+      <div class="why">Likely ${e.low}–${e.high} g.${e.note?' '+esc(e.note):''}${e.why.length?` <span class="warn">Less sure: ${esc(e.why.join(', '))}.</span>`:''}</div></div>`
+    :`<div class="bad" style="margin-top:8px">${esc(e.reason)}</div>${e.note?`<div class="why">${esc(e.note)}</div>`:''}`}
+    <div class="sect"><span>${e.usable?'Looks off? Nudge it':'Pick the level yourself'}</span></div>
+    <div class="setv"><span>Set to</span><b class="esVal">${E.g!=null?`~${E.g} g <small class="muted">· ~${metres(E.g)} m</small>`:'<span class="muted" style="font-size:15px;font-weight:400">drag or tap a level</span>'}</b></div>
+    <input type="range" class="esR" min="0" max="${cap}" step="5" value="${sliderVal}" aria-label="Grams left, 0 to ${cap}">
+    <div class="seg esQ">${QUICK.map(([k,l])=>`<button data-l="${k}">${l}</button>`).join('')}</div>`;
+}
+/** Wire chips, slider and quick-stops inside `root`; `changed()` runs after every change (repaint buttons etc). */
+function bindEstBlock(root, E, row, changed, onCap){
+  const box=root.querySelector('.estBlock');
+  const paint=()=>{ box.innerHTML=estBlockHtml(E,row); wire(); changed&&changed(); };
+  const setG=(g,touched)=>{ E.g=Math.max(0,Math.min(E.cap,Math.round(g/5)*5)); if(touched) E.touched=true; const v=box.querySelector('.esVal'); if(v) v.innerHTML=`~${E.g} g <small class="muted">· ~${SS.remainingMetres(row||{},E.g)} m</small>`; box.querySelector('.esR').value=E.g; changed&&changed(); };
+  function wire(){
+    box.querySelector('.esR').oninput=ev=>setG(+ev.target.value,true);
+    box.querySelector('.esQ').onclick=ev=>{ const b=ev.target.closest('button'); if(!b) return; ev.preventDefault(); setG(SS.roughGrams(b.dataset.l,E.cap),true); };
+    box.querySelector('.capc').onclick=ev=>{ const b=ev.target.closest('[data-cap]'); if(!b) return; ev.preventDefault();
+      const c=+b.dataset.cap; if(c===E.cap) return;
+      const frac = E.g!=null ? E.g/E.cap : null;
+      E.cap=c; E.est=SS.rescaleEstimate(E.base, c); if(!E.est.usable) E.est={...E.base, capacity:{...E.base.capacity,g:c,source:'chosen'}};
+      if(frac!=null) E.g=Math.round(frac*c/5)*5;
+      if(onCap) onCap(c); paint(); };
+  }
+  paint();
+}
+
+let EST=null;
+function openEstimate({row, est, f, info}){
+  EST=estState(est, row.net_weight_g); EST.row=row; EST.f=f; EST.info=info;
+  const i=SS.identity(row), seen=[f.brand,f.material,[f.finish&&f.finish!=='Basic'?f.finish:'',f.color].filter(Boolean).join(' ')].filter(Boolean);
+  const differs = f.material && f.color && SS.matchScore({...f, net_weight_g:''}, {...row, net_weight_g:''})===0;
+  openSheet(`<div class="est"><div class="hd">${info.thumb?`<img class="thumb" src="${info.thumb}" alt="Your photo">`:''}<div><h3 style="margin:0">How much is left?</h3><div class="sub">${esc(title(row))}${trayOf(row)!=null?' · '+esc(slotName(trayOf(row))):''}</div></div></div>
+    <div class="what">${seen.length?`<span class="muted" style="border:0;padding-left:0">Photo shows</span>${seen.map(x=>`<span>${esc(x)}</span>`).join('')}`:'<span class="muted" style="border:0;padding-left:0">No label read in the photo</span>'}</div>
+    ${differs?`<div class="fine warn">The photo looks like ${esc(seen.join(' '))}, but this is ${esc(title(row))}. Right spool?</div>`:''}
+    <div class="estBlock"></div>
+    <button class="p full" id="esGo"></button>
+    <div class="twin"><button id="esRe">Retake</button><button class="ghost" data-close>Cancel</button></div>
+    <div class="fine">${est.usable?'A rough photo estimate, not a weight. ':''}Saving writes an “Adjusted: photo estimate…” line to Activity. The photo is not saved.</div></div>`, s=>{
+    const go=s.querySelector('#esGo');
+    const btn=()=>{ go.disabled=EST.g==null; go.textContent=EST.g==null?'Pick a level first':`Save ~${EST.g} g`; };
+    bindEstBlock(s, EST, row, btn);
+    s.querySelector('#esRe').onclick=()=>openPhotoPick({mode:'spool',id:row.id});
+    go.onclick=()=>saveEstimate();
+  });
+}
+async function saveEstimate(){
+  const E=EST; if(!E||E.g==null) return; const r=E.row, g=E.g, cap=E.cap;
+  const label=SS.estimateLabel(E.est, g), capChanged=num(r.net_weight_g)!==cap, msg=`${shortName(r)} set to ~${round(g)} g (photo estimate)`;
+  closeSheet();
+  if(V4()){
+    const adj={action:'adjust',id:r.id,remaining_g:g,label};
+    await run(capChanged?{action:'batch',ops:[{action:'upsert',spool:{id:r.id,net_weight_g:cap}},adj]}:adj, msg);
+  } else {
+    // v3 script: same safe fallback as adjustTo (no Activity line on v3)
+    await run({action:'upsert',spool:{id:r.id,remaining_g:g,remaining_pct:round(g/cap*100,1),remaining_m:SS.remainingMetres({...r,net_weight_g:cap},g),...(capChanged?{net_weight_g:cap}:{})}}, msg);
+  }
+}
 
 // ---------- editor (details, no weighing) ----------
 let ED=null;
 const DIAS=[1.75,2.85];
 function bestMatches(f){ return rows.filter(isActive).map(s=>({s,score:SS.matchScore(f,s)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,3); }
 function openEditor({row=null, scan=null}={}){
-  ED={scan, id:row?row.id:null, matches:scan?bestMatches(scan.f):[], choice:''};
+  ED={scan, id:row?row.id:null, matches:scan?bestMatches(scan.f):[], choice:'', E:scan&&scan.est?estState(scan.est,''):null};
   paintEditor(row?{...row}:scan?{...scan.f}:{diameter_mm:1.75,net_weight_g:1000}); $('#dlgEdit').showModal();
 }
 function paintEditor(b){
@@ -884,14 +1011,23 @@ function paintEditor(b){
       <div><label class="f">Swatch hex (optional)</label><input type="text" id="e_hex" value="${esc(f.hex||'')}" placeholder="#FFFFFF" autocapitalize="off"></div>
     </div>
     <label class="f">Notes</label><textarea id="e_notes">${esc(ED.id?(f.notes||''):(f.notes||''))}</textarea>
-    ${isNew?`<div id="e_newbits"><label class="f">How much is on it?</label><div class="seg" id="e_amt">${[['full','Full (new)'],['3/4','¾'],['1/2','½'],['1/4','¼'],['nearly','Nearly empty']].map(([k,l],i)=>`<button data-l="${k}" class="${i===0?'on':''}">${l}</button>`).join('')}</div>
+    ${isNew&&ED.E&&ED.E.base.usable?`<div class="est"><div class="sect"><span>How much is left</span></div><div class="estBlock"></div></div>`:''}
+    ${isNew&&ED.E&&!ED.E.base.usable?`<div class="fine warn" style="margin-top:12px">${esc(ED.E.base.reason)}</div>`:''}
+    ${isNew?`<div id="e_newbits"><div ${ED.E&&ED.E.base.usable?'hidden':''}><label class="f">How much is on it?</label><div class="seg" id="e_amt">${[['full','Full (new)'],['3/4','¾'],['1/2','½'],['1/4','¼'],['nearly','Nearly empty']].map(([k,l],i)=>`<button data-l="${k}" class="${i===0?'on':''}">${l}</button>`).join('')}</div></div>
       ${V4()?`<label class="f">Put it in</label><div class="seg" id="e_tray"><button data-t="" class="on">Shelf</button>${[0,1,2,3].map(n=>`<button data-t="${n}">Slot ${n+1}</button>`).join('')}</div>`:''}</div>`:''}
     <button class="p full" id="b_save">${isNew?'Add spool':'Save'}</button><button class="full ghost" id="b_close">Close</button>`;
   const dlg=$('#dlgEdit'); ED.amt='full'; ED.tray='';
-  dlg.querySelectorAll('input[name=tgt]').forEach(r=>r.onchange=()=>{ ED.choice=r.value; $('#b_save').textContent=r.value?'Fill in its blanks & open it':'Add spool'; if($('#e_newbits')) $('#e_newbits').hidden=!!r.value; });
+  const saveText=()=>{ const est=ED.E&&ED.E.base.usable&&ED.E.g!=null; $('#b_save').textContent=ED.choice?(est?`Fill in its blanks, set ~${ED.E.g} g & open it`:'Fill in its blanks & open it'):(est?`Add spool with ~${ED.E.g} g`:'Add spool'); };
+  dlg.querySelectorAll('input[name=tgt]').forEach(r=>r.onchange=()=>{ ED.choice=r.value; saveText(); if($('#e_newbits')) $('#e_newbits').hidden=!!r.value; });
   const segs=(sel,key,attr)=>{ const el=dlg.querySelector(sel); if(el) el.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; e.preventDefault(); ED[key]=b.dataset[attr]; el.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); }; };
   segs('#e_amt','amt','l'); segs('#e_tray','tray','t');
   $('#b_save').onclick=saveEditor; $('#b_close').onclick=()=>dlg.close();
+  if(ED.E&&ED.E.base.usable&&dlg.querySelector('.estBlock')){
+    const nom=$('#e_nominal'); ED.E.cap=num(nom.value)||ED.E.cap; if(ED.E.cap!==ED.E.base.capacity.g){ const g0=ED.E.g; ED.E.est=SS.rescaleEstimate(ED.E.base,ED.E.cap); ED.E.g=ED.E.est.grams; void g0; }
+    bindEstBlock(dlg, ED.E, f, saveText, c=>{ nom.value=c; });
+    nom.addEventListener('change',()=>{ const c=num(nom.value); if(!(c>0)||c===ED.E.cap) return; const b=dlg.querySelector(`.capc [data-cap="${c}"]`); if(b) b.click(); else { ED.E.cap=c; ED.E.est=SS.rescaleEstimate(ED.E.base,c); ED.E.g=ED.E.est.grams; bindEstBlock(dlg, ED.E, f, saveText, x=>{ nom.value=x; }); } });
+  }
+  saveText();
 }
 const val = id => ($('#'+id)||{}).value||'';
 async function saveEditor(){
@@ -905,12 +1041,20 @@ async function saveEditor(){
     if(target){ // existing row: details only, never touches the amount
       const ex=byId(target)||{}, spool={id:target};
       for(const k of Object.keys(f)){ if(ED.choice && !ED.id){ if((ex[k]===''||ex[k]==null) && f[k]!=='' && f[k]!=null && k!=='notes') spool[k]=f[k]; } else spool[k]=f[k]; }
-      await apiPost({action:'upsert',spool}); $('#dlgEdit').close(); await loadAll(); toast('Saved','ok'); if(ED.choice) openDetail(target); return;
+      const E=ED.E&&ED.E.base.usable&&ED.E.g!=null&&ED.choice&&!ED.id?ED.E:null; // photo estimate on a spool already on file
+      if(E && V4()) await apiPost({action:'batch',ops:[{action:'upsert',spool},{action:'adjust',id:target,remaining_g:E.g,label:SS.estimateLabel(E.est,E.g)}]});
+      else if(E) await apiPost({action:'upsert',spool:{...spool,remaining_g:E.g,remaining_pct:round(E.g/(num(ex.net_weight_g)||E.cap)*100,1),remaining_m:SS.remainingMetres(ex,E.g)}});
+      else await apiPost({action:'upsert',spool});
+      $('#dlgEdit').close(); await loadAll(); toast(E?`Saved · set to ~${E.g} g (photo estimate)`:'Saved','ok'); if(ED.choice) openDetail(target); return;
     }
-    const net=f.net_weight_g||1000, g=SS.roughGrams(ED.amt||'full',net);
-    const spool={id:rid('sp-'),...f,notes:f.notes||(ED.scan&&ED.scan.info.modelNotes)||'',remaining_g:g,remaining_pct:round(g/net*100,1),remaining_m:SS.remainingMetres(f,g),est_source:ED.amt==='full'?'new':'rough',status:'active',product_key:pkeyOf(f)};
+    const net=f.net_weight_g||1000, E=ED.E&&ED.E.base.usable&&ED.E.g!=null?ED.E:null;
+    const g=E?E.g:SS.roughGrams(ED.amt||'full',net);
+    const spool={id:rid('sp-'),...f,notes:f.notes||(ED.scan&&ED.scan.info.modelNotes)||'',remaining_g:g,remaining_pct:round(g/net*100,1),remaining_m:SS.remainingMetres(f,g),est_source:!E&&ED.amt==='full'?'new':'rough',status:'active',product_key:pkeyOf(f)};
     if(V4()&&ED.tray!=='') spool.tray=+ED.tray;
-    await apiPost({action:'upsert',spool}); $('#dlgEdit').close(); await loadAll(); toast(`Added ${shortName(spool)}${spool.tray!=null&&spool.tray!==''?` to Slot ${+spool.tray+1}`:''}`,'ok');
+    // with a photo estimate: create the row at the estimate, plus a 0 g "Adjusted: photo estimate…" line so Activity says where the number came from
+    if(E && V4()) await apiPost({action:'batch',ops:[{action:'upsert',spool},{action:'adjust',id:spool.id,remaining_g:g,label:SS.estimateLabel(E.est,g)}]});
+    else await apiPost({action:'upsert',spool});
+    $('#dlgEdit').close(); await loadAll(); toast(`Added ${shortName(spool)}${E?` · ~${g} g (photo estimate)`:''}${spool.tray!=null&&spool.tray!==''?` to Slot ${+spool.tray+1}`:''}`,'ok');
   }catch(e){ btn.disabled=false; btn.textContent='Retry save'; toast('Save failed: '+e.message,'err',7000); }
 }
 

@@ -299,7 +299,209 @@
     return { flag: b <= a * 0.85 + 1e-9, pct, reason: b <= a * 0.85 + 1e-9 ? 'cheaper' : 'not 15% cheaper' };
   }
 
+
+  // =====================================================================================
+  // photo estimate: how much is left, from one photo (no scale)
+  // The vision model returns geometry as unit-free ratios of the flange diameter; grams are computed here.
+  // =====================================================================================
+  /*
+   * Reel presets, mm. flange = flange (reel disc) OD; full = OD of the winding on a new full reel (flange minus the rim
+   * clearance); hub = OD of the barrel the filament is wound on (not the bore); width = outside width.
+   * `src` says where each figure comes from; anything marked "approx" is an estimate, not a measured spec.
+   * No maker publishes the diameter of a full winding, so `full` is computed: the filament volume (capacity / 1.24 g/cm3,
+   * PLA) divided by a winding packing factor of 0.82 (approx: round filament wound in neat layers packs ~0.78-0.9) fills an
+   * annulus of the inner width around the hub. Capped at flange - 6 mm. See fullWound() below.
+   * Sources: [E250] us.elegoo.com/products/multi-color-250-g-filament-bundle ("Inner Diameter: 55 mm Outer Diameter: 125 mm");
+   * [EW] wiki.elegoo.com/centauri-carbon-2-combo/how-to-use-plastic-spool-filament (plastic spools, 72 mm inner diameter);
+   * [CC2] uk.elegoo.com/pages/elegoo-centauri-carbon-2-combo (holder fits 53-58 mm bore);
+   * [SPEC] spectrumfilaments.com/en/spool-dimensions (200x67 1 kg, 140x44 250 g, 200x55 500 g, 300x100 2 kg);
+   * [3DF] support.3dfuel.com/hc/en-us/articles/360059449374 (200 x 68 mm, 85-105 mm barrel; 4 kg 298.5 mm, 128 mm barrel);
+   * [RR] reprap.org/wiki/Filament_spool (hubs on 200 mm spools "from 85mm to 100mm");
+   * [OS] onlyspoolz.com community measurements (Elegoo 1 kg 197-200 x 56-66 mm); [DM] digitmakers.ca eSUN 3 kg listing (270 x 100).
+   */
+  const fullWound = p => Math.min(p.flange - 6, Math.sqrt(p.hub * p.hub + 4 * (p.cap / 1.24 / 0.82 * 1000) / (Math.PI * p.inner)));
+  const REEL_PRESETS = [
+    // Elegoo 1 kg plastic reel: flange 200 approx [OS 197-200]; width 66 approx [OS]; bore 72 VERIFIED [EW]; hub 88 approx (must clear the 72 bore; [RR] range); inner width 59 approx.
+    { key: 'elegoo-1kg-plastic', label: 'Elegoo 1 kg plastic reel', cap: 1000, flange: 200, hub: 88, width: 66, inner: 59, bore: 72, verified: ['bore'] },
+    // Elegoo 1 kg cardboard reel: flange 200 approx [OS]; width 59 approx [OS/3DJake 56-64]; bore 53-55 approx (CC2 holder 53-58 VERIFIED [CC2]); hub 90 approx [RR]; inner 53 approx.
+    { key: 'elegoo-1kg-cardboard', label: 'Elegoo 1 kg cardboard reel', cap: 1000, flange: 200, hub: 90, width: 59, inner: 53, bore: 54, verified: [] },
+    // Elegoo 250 g mini reel: flange 125 VERIFIED, bore 55 VERIFIED [E250]; width 45 approx (user measurement); hub 75 approx; inner 40 approx.
+    { key: 'elegoo-250', label: 'Elegoo 250 g mini reel', cap: 250, flange: 125, hub: 75, width: 45, inner: 40, bore: 55, verified: ['flange', 'bore'] },
+    // Generic 1 kg: flange 200 + width 67 VERIFIED [SPEC, 3DF]; hub 90 = middle of the VERIFIED 85-100 range [RR, 3DF]; inner 60 approx ([3DF] 60.5 traverse).
+    { key: 'generic-1kg', label: 'Typical 1 kg reel', cap: 1000, flange: 200, hub: 90, width: 67, inner: 60, bore: 52, verified: ['flange', 'width', 'bore'] },
+    // Generic 250 g: flange 140 + width 44 VERIFIED [SPEC]; hub 80 approx; inner 38 approx.
+    { key: 'generic-250', label: 'Typical 250 g reel', cap: 250, flange: 140, hub: 80, width: 44, inner: 38, bore: 52, verified: ['flange', 'width', 'bore'] },
+    // Generic 500 g: flange 200 + width 55 VERIFIED [SPEC]; hub 90 approx [RR]; inner 48 approx.
+    { key: 'generic-500', label: 'Typical 500 g reel', cap: 500, flange: 200, hub: 90, width: 55, inner: 48, bore: 52, verified: ['flange', 'width', 'bore'] },
+    // Generic 2 kg: flange 300 + width 100 VERIFIED [SPEC] (other makers use 200x123 or 250x117: approx); hub 120 approx ([3DF] 4 kg reel: 128); inner 92 approx.
+    { key: 'generic-2kg', label: 'Typical 2 kg reel', cap: 2000, flange: 300, hub: 120, width: 100, inner: 92, bore: 52, verified: ['flange', 'width'] },
+    // Generic 3 kg: flange 270 x width 100 approx [DM]; hub 110 approx; inner 92 approx.
+    { key: 'generic-3kg', label: 'Typical 3 kg reel', cap: 3000, flange: 270, hub: 110, width: 100, inner: 92, bore: 50, verified: [] },
+  ].map(p => Object.assign(p, { full: Math.round(fullWound(p)) }));
+  const presetByKey = k => REEL_PRESETS.find(p => p.key === k) || null;
+  const ratiosOf = p => ({ hub: p.hub / p.flange, full: p.full / p.flange });
+  /** Pick the reel for a capacity (+ brand / reel material / size hint). Always returns a preset. */
+  function pickPreset(o) {
+    o = o || {};
+    const cap = num(o.capacity_g), elegoo = key(canonBrand(o.brand || '').name) === 'elegoo', mat = String(o.reel_type || '').toLowerCase();
+    const size = String(o.reel_size || '').toLowerCase();
+    const c = cap !== '' ? cap : size === 'mini' ? 250 : size === 'large' ? 2000 : 1000;
+    if (c <= 375) return presetByKey(elegoo ? 'elegoo-250' : 'generic-250');
+    if (c <= 750) return presetByKey('generic-500');
+    if (c <= 1500) return presetByKey(elegoo ? (mat === 'cardboard' ? 'elegoo-1kg-cardboard' : 'elegoo-1kg-plastic') : 'generic-1kg');
+    if (c <= 2500) return presetByKey('generic-2kg');
+    return presetByKey('generic-3kg');
+  }
+
+  /** Filament fraction from three diameters (any unit, same line): the filament cross-section is an annulus. */
+  function fillFraction(wound, hub, fullWound) {
+    const w = +wound, h = +hub, f = +fullWound;
+    if (!(isFinite(w) && isFinite(h) && isFinite(f)) || f <= h || w <= h) return 0;
+    return Math.min(1, Math.max(0, (w * w - h * h) / (f * f - h * h)));
+  }
+
+  const LEVELS = ['low', 'medium', 'high'];
+  const lower = (c, n = 1) => LEVELS[Math.max(0, LEVELS.indexOf(LEVELS.includes(c) ? c : 'low') - n)];
+  const capAt = (c, max) => LEVELS[Math.min(LEVELS.indexOf(LEVELS.includes(c) ? c : 'low'), LEVELS.indexOf(max))];
+  const VIEWS = ['side', 'front', 'angled', 'unclear'];
+  const LOOKS = { empty: 0, low: 0.2, half: 0.5, most: 0.8, full: 1 };
+  const ratio = v => { if (v === null || v === undefined || v === '' || typeof v === 'boolean') return null; const n = typeof v === 'number' ? v : parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : null; };
+  const bool = v => v === true || /^(true|yes|1)$/i.test(String(v == null ? '' : v).trim());
+  /** Plain-words reasons for a photo that cannot be judged. */
+  const UNUSABLE = {
+    no_reel: "I can't see a reel: this looks like a loose coil, a box or a bag. Put the filament on its spool, or pick a level below.",
+    no_edges: "I can't see the reel edges: try a straight-on shot of the side of the reel, with the whole reel in the frame.",
+    hidden: "The flange or packaging hides the filament: tilt the reel so the edge of the winding shows, or pick a level below.",
+    blurry: 'The photo is too blurry or dark to judge: retake it in good light, a little further away.',
+    bad_numbers: "The measurements from this photo don't add up: retake it straight on, with the whole reel in the frame.",
+    no_reply: "The model didn't describe the reel: retake the photo, or pick a level below."
+  };
+
+  /**
+   * Validate and clamp the geometry part of a model reply. Ratios are fractions of the flange OD (0..1.05).
+   * Returns { usable, code, reason, view, wound, hub, flanges, reel_type, reel_size, look, conf, note, spools, clamped }.
+   */
+  function parseGeometry(o) {
+    const g = (o && typeof o === 'object') ? o : {};
+    const view = VIEWS.includes(String(g.view || '').toLowerCase()) ? String(g.view).toLowerCase() : 'unclear';
+    const conf = LEVELS.includes(String(g.fill_confidence || '').toLowerCase()) ? String(g.fill_confidence).toLowerCase() : 'low';
+    const lookRaw = String(g.fill_look || '').toLowerCase(), look = lookRaw in LOOKS ? lookRaw : 'unknown';
+    const rt = String(g.reel_type || '').toLowerCase(), reel_type = ['plastic', 'cardboard', 'none'].includes(rt) ? rt : 'unknown';
+    const rs = String(g.reel_size || '').toLowerCase(), reel_size = ['mini', 'standard', 'large'].includes(rs) ? rs : 'unknown';
+    const out = { usable: false, code: '', reason: '', view, conf, look, reel_type, reel_size, flanges: bool(g.flanges_visible), reel: g.reel_visible === undefined ? reel_type !== 'none' : bool(g.reel_visible),
+      filament: g.filament_visible === undefined ? true : bool(g.filament_visible), note: String(g.fill_note || '').slice(0, 240), spools: Math.max(1, parseInt(g.spool_count, 10) || 1), wound: null, hub: null, clamped: false };
+    const fail = code => Object.assign(out, { usable: false, code, reason: UNUSABLE[code] });
+    if (!o || typeof o !== 'object' || (g.wound_ratio === undefined && g.view === undefined && g.reel_visible === undefined)) return fail('no_reply');
+    const why = String(g.unusable_reason || '').toLowerCase();
+    if (!out.reel || reel_type === 'none' || why === 'no_reel') return fail('no_reel');
+    if (why === 'blurry') return fail('blurry');
+    if (why === 'hidden' || !out.filament) return fail('hidden');
+    if (why === 'no_edges' || !out.flanges || view === 'unclear') return fail('no_edges');
+    let w = ratio(g.wound_ratio), h = ratio(g.hub_ratio);
+    if (w === null) return fail(why === 'hidden' ? 'hidden' : 'no_edges');
+    if (w < 0 || w > 1.05 || (h !== null && (h < 0 || h > 1.05))) return fail('bad_numbers');
+    if (w > 1) { w = 1; out.clamped = true; }
+    if (h !== null && h >= 0.95) return fail('bad_numbers');      // a hub as wide as the flange is not a reel
+    if (h !== null && w < h) { if (h - w <= 0.03) { w = h; out.clamped = true; } else return fail('bad_numbers'); }
+    out.wound = w; out.hub = h; out.usable = true; return out;
+  }
+
+  const CAPACITY_CHIPS = [250, 500, 1000, 2000];
+  /** The capacity chips to show (the standard four, plus the current one if it is another size). */
+  function capacityChips(current) {
+    const c = num(current), list = CAPACITY_CHIPS.slice();
+    if (c !== '' && c > 0 && !list.includes(c)) list.push(c);
+    return list.sort((a, b) => a - b).map(g => ({ g, label: g >= 1000 ? round(g / 1000, 2) + ' kg' : g + ' g', on: g === c }));
+  }
+  /**
+   * Capacity (net filament on a full spool): the printed label first, then the spool on file, then the reel size, then 1 kg.
+   * `override` = a chip Joe tapped. Returns { g, source: 'chosen'|'label'|'spool'|'reel'|'default', mismatch }.
+   */
+  function resolveCapacity(o) {
+    o = o || {};
+    const lab = sanitizeNominal(o.label_g, '').value, file = num(o.spool_g), ov = num(o.override);
+    const ok = v => v !== '' && v >= 50 && v <= 10000;
+    const mismatch = ok(lab) && ok(file) && Math.abs(lab - file) > 5 ? { label: lab, spool: file } : null;
+    if (ok(ov)) return { g: ov, source: 'chosen', mismatch };
+    if (ok(lab)) return { g: lab, source: 'label', mismatch };
+    if (ok(file)) return { g: file, source: 'spool', mismatch: null };
+    const s = String(o.reel_size || '').toLowerCase();
+    if (s === 'mini') return { g: 250, source: 'reel', mismatch: null };
+    if (s === 'large') return { g: 2000, source: 'reel', mismatch: null };
+    if (s === 'standard') return { g: 1000, source: 'reel', mismatch: null };
+    return { g: 1000, source: 'default', mismatch: null };
+  }
+
+  /**
+   * Confidence: the model's own, then lowered for the view, implausible ratios, a look that disagrees with the
+   * maths, several spools in the photo, an unknown capacity, or a label that disagrees with the spool on file.
+   */
+  function estimateConfidence(o) {
+    let c = LEVELS.includes(o.modelConf) ? o.modelConf : 'low'; const why = [];
+    if (o.view === 'angled') { if (c === 'high') why.push('angled photo'); c = capAt(c, 'medium'); }
+    if (o.hubOff) { c = lower(c); why.push('hub size looks odd for this reel'); }
+    if (o.clamped) { c = lower(c); why.push('measurements had to be clamped'); }
+    if (o.lookOff) { c = lower(c); why.push("the reel's overall look disagrees with the measurements"); }
+    if (o.spools > 1) { c = lower(c); why.push('several spools in the photo'); }
+    if (o.capSource === 'default' || o.capSource === 'reel') { if (c === 'high') why.push('size not on the label'); c = capAt(c, 'medium'); }
+    if (o.mismatch) { c = lower(c); why.push('label size differs from the spool on file'); }
+    return { level: c, why };
+  }
+
+  /**
+   * The whole estimate. raw = parsed model JSON; ctx = { spool (row on file, optional), capacity_g (chip override) }.
+   * Never returns grams for an unusable photo.
+   */
+  function photoEstimate(raw, ctx) {
+    ctx = ctx || {};
+    const row = ctx.spool || {}, g = parseGeometry(raw);
+    const capacity = resolveCapacity({ label_g: raw && raw.net_weight_g, spool_g: row.net_weight_g, override: ctx.capacity_g, reel_size: g.reel_size });
+    const brand = (raw && raw.brand) || row.brand || '';
+    const preset = pickPreset({ capacity_g: capacity.g, brand, reel_type: g.reel_type, reel_size: g.reel_size });
+    const base = { usable: false, code: g.code, reason: g.reason, capacity, preset, view: g.view, note: g.note, geometry: g, grams: null, fraction: null, low: null, high: null, pct: null, metres: null, confidence: 'low', why: [] };
+    if (!g.usable) return base;
+    const pr = ratiosOf(preset);
+    let hub = g.hub, hubOff = false;
+    if (hub === null) hub = pr.hub;
+    else if (Math.abs(hub - pr.hub) > Math.max(0.12, pr.hub * 0.3)) { hubOff = true; }
+    // a hub reading far off the preset is more likely a misread than a different reel: blend toward the preset
+    const hubUsed = hubOff ? (hub + pr.hub) / 2 : hub;
+    const fullW = Math.max(pr.full, hubUsed + 0.05);
+    // past the preset's full winding = full (measurement noise or a fuller reel); the range below still allows less
+    const woundRaw = Math.min(Math.max(g.wound, hubUsed), fullW);
+    // the model says it looks empty and the winding is within measurement noise (6% of the flange) of the hub: call it empty
+    const snapEmpty = g.look === 'empty' && g.hub !== null && g.wound - g.hub <= 0.06;
+    const wound = snapEmpty ? hubUsed : woundRaw;
+    const fraction = fillFraction(wound, hubUsed, fullW);
+    const lookOff = g.look !== 'unknown' && Math.abs(LOOKS[g.look] - fraction) > 0.4;
+    const cf = estimateConfidence({ modelConf: g.conf, view: g.view, hubOff, clamped: g.clamped, lookOff, spools: g.spools, capSource: capacity.source, mismatch: capacity.mismatch });
+    // ratio uncertainty -> gram range (an error of e on the wound diameter, a little on the hub)
+    const e = { high: 0.03, medium: 0.05, low: 0.08 }[cf.level];
+    const fLo = fillFraction(Math.max(hubUsed, wound - e), hubUsed + (hubOff ? 0.03 : 0.01), fullW);
+    const fHi = fillFraction(Math.min(fullW, woundRaw + e), Math.max(0.05, hubUsed - (hubOff ? 0.03 : 0.01)), fullW);
+    const cap = capacity.g, r5 = v => Math.round(v / 5) * 5;
+    const grams = r5(fraction * cap), low = Math.min(grams, r5(Math.min(fLo, fraction) * cap)), high = Math.max(grams, r5(Math.max(fHi, fraction) * cap));
+    const spoolForMetres = { material: (raw && raw.material) || row.material, finish: (raw && raw.finish) || row.finish, diameter_mm: row.diameter_mm || (raw && raw.diameter_mm), density: row.density };
+    return Object.assign(base, { usable: true, code: '', reason: '', fraction: round(fraction, 3), grams, low, high, pct: Math.round(fraction * 100),
+      metres: remainingMetres(spoolForMetres, grams), confidence: cf.level, why: cf.why, hubUsed: round(hubUsed, 3), woundUsed: round(wound, 3), fullUsed: round(fullW, 3), hubOff, lookOff, snapEmpty });
+  }
+  /** Same estimate with another capacity (chip tap): the fraction stays, the grams scale. */
+  function rescaleEstimate(est, capacity_g) {
+    if (!est || !est.usable) return est;
+    const c = num(capacity_g); if (!(c > 0)) return est;
+    const k = c / est.capacity.g, r5 = v => Math.round(v / 5) * 5;
+    return Object.assign({}, est, { capacity: Object.assign({}, est.capacity, { g: c, source: 'chosen' }), grams: r5(est.grams * k), low: r5(est.low * k), high: r5(est.high * k), metres: round(est.metres * k, 0) });
+  }
+  /** Activity label, e.g. "photo estimate (~420 g, medium confidence)". */
+  function estimateLabel(est, setG) {
+    const s = num(setG);
+    if (!est || !est.usable) return `photo could not be judged: set by hand to ${s === '' ? '?' : round(s)} g`;
+    const base = `photo estimate (~${est.grams} g, ${est.confidence} confidence)`;
+    return s !== '' && Math.abs(s - est.grams) >= 5 ? `${base}, nudged to ${round(s)} g` : base;
+  }
+
   return { init, key, num, round, canonBrand, normMaterial, normFinish, splitColor, densityFor, gPerMetre, metres, lookupTare, standardSizes, compute, toGrams, sanitizeNominal, matchScore, legacyPlan, FINISHES, NOMINALS, get data() { return DATA; }, lev,
     truthy, identity, productKey, findProduct, thresholdFor, estimateKind, isTareArtefact, remainingMetres, roughGrams,
-    isAsin, parseAsin, amazonDpUrl, amazonCartUrl, parseSellerLink, fmtMoney, landedTotal, landedCad, packGrams, cheaperFlag };
+    isAsin, parseAsin, amazonDpUrl, amazonCartUrl, parseSellerLink, fmtMoney, landedTotal, landedCad, packGrams, cheaperFlag,
+    REEL_PRESETS, pickPreset, fillFraction, parseGeometry, CAPACITY_CHIPS, capacityChips, resolveCapacity, estimateConfidence, photoEstimate, rescaleEstimate, estimateLabel, UNUSABLE };
 });
