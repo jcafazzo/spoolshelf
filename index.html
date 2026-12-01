@@ -28,7 +28,10 @@ a{color:var(--accent)}
 button:disabled{opacity:.5}
 .sect{display:flex;justify-content:space-between;align-items:baseline;margin:18px 2px 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .sect a,.sect button.link{color:var(--accent);text-transform:none;letter-spacing:0;font-size:12px;background:none;border:0;padding:0;min-height:0}
-.trays{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.trays{display:grid;grid-template-columns:1fr;gap:10px}
+.tray{display:grid;grid-template-columns:34px minmax(0,1fr);column-gap:12px;align-items:center}
+.tray>.tb,.tray>.bar,.tray>.last{grid-column:1/-1}
+.tray>.sw{grid-row:2/4;margin:4px 0!important}
 .tray{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px;position:relative;cursor:pointer;min-width:0}
 .tray.hl{outline:2px solid var(--accent);box-shadow:0 0 0 6px rgba(79,156,247,.15)}
 .tray .tb{font-size:11px;color:var(--muted);display:flex;justify-content:space-between;align-items:center}
@@ -255,7 +258,8 @@ const tplOf = k => rows.filter(r=>pkeyOf(r)===k).slice(-1)[0] || tplFromKey(k);
 function title(r){ const i=SS.identity(r); return [i.brand, i.material, i.finish&&i.finish!=='Basic'?i.finish:'', i.color].filter(Boolean).join(' ') || '(unnamed spool)'; }
 function shortName(r){ const i=SS.identity(r); return [i.finish&&i.finish!=='Basic'?i.finish:'', i.color].filter(Boolean).join(' ') || title(r); }
 function shelfName(r){ const i=SS.identity(r); return [i.brand, i.color].filter(Boolean).join(' ') || title(r); }
-const slotName = t => t==null ? 'Shelf' : `Slot ${t+1} · tray ${t}`;
+const slotName = t => t==null ? 'Shelf' : `Slot ${t+1}`;
+const slotOfUsage = v => (v===''||v==null||!Number.isInteger(+v)) ? 'the printer' : `Slot ${+v+1}`;
 const COLORS = {bronze:'#b0723a',copper:'#b8643c',silver:'#c0c4cc',gold:'#d4af37',white:'#f2f2f2',black:'#1a1a1a',ruby:'#b3202a',red:'#d83a34',orange:'#f08a24',yellow:'#f2d33b',neon:'#7cf05a',green:'#3fae52',teal:'#2a9d8f',cyan:'#2fbfd0',peacock:'#1f6f8b',navy:'#1d3a7a',blue:'#2f6fd6',purple:'#8a4fc9',sakura:'#f2a7c3',pink:'#ec7fb0',space:'#6b7078',grey:'#8c9199',gray:'#8c9199',brown:'#7a4a2b',pine:'#c9a56a',wood:'#a9794a',beige:'#d9c6a0',clear:'#dfe9ee',transparent:'#dfe9ee',translucent:'#dfe9ee',natural:'#e5dcc3'};
 function hexOf(r){ if(/^#[0-9a-f]{6}$/i.test(String(r.hex||''))) return r.hex; const k=String(r.color||'').toLowerCase(); for(const n of Object.keys(COLORS)) if(k.includes(n)) return COLORS[n]; return '#58606e'; }
 function swCls(r){ const f=SS.identity(r).finish, c=String(r.color||'').toLowerCase(); return [f==='Silk'?'silk':'', f==='Metal'?'metal':'', f==='Sparkle'?'sparkle':'', (f==='Transparent'||/transl|transp|clear/.test(c))?'trans':''].filter(Boolean).join(' '); }
@@ -307,9 +311,9 @@ function banners(){
     hl=null;
     if(fresh.length){
       const lines=fresh.slice(0,3).map(u=>{
-        if(u.status==='unmatched') return `<div class="ln"><b>${esc(shortJob(u.job_name)||'A print')}</b> · ${gfmt(u.grams)} from tray ${esc(u.tray)} · <b>which spool?</b> <button class="sm" data-act="assignUsage" data-id="${esc(u.id)}">Assign</button></div>`;
+        if(u.status==='unmatched') return `<div class="ln"><b>${esc(shortJob(u.job_name)||'A print')}</b> · ${gfmt(u.grams)} from ${esc(slotOfUsage(u.tray))} · <b>which spool?</b> <button class="sm" data-act="assignUsage" data-id="${esc(u.id)}">Assign</button></div>`;
         const s=byId(u.spool_id); if(!s) return ''; const e=est(s); if(!hl) hl=s.id;
-        return `<div class="ln"><b>${esc(shortJob(u.job_name)||'A print')}</b> finished · −${gfmt(u.grams)} from <b>${esc(shortName(s))}</b>${trayOf(s)!=null?` (Slot ${trayOf(s)+1} · tray ${trayOf(s)})`:''} · now <b>${amountText(s,e).main}</b>${e.low?`<br><span class="warn">Below ${e.thr.g} g → on Reorder</span>`:''}
+        return `<div class="ln"><b>${esc(shortJob(u.job_name)||'A print')}</b> finished · −${gfmt(u.grams)} from <b>${esc(shortName(s))}</b>${trayOf(s)!=null?` (Slot ${trayOf(s)+1})`:''} · now <b>${amountText(s,e).main}</b>${e.low?`<br><span class="warn">Below ${e.thr.g} g → on Reorder</span>`:''}
           <div class="acts2"><button class="sm" data-act="undoUsage" data-id="${esc(u.id)}">Undo</button><button class="sm" data-act="assignUsage" data-id="${esc(u.id)}">Wrong spool?</button></div></div>`;
       }).join('');
       b.push(`<div class="banner print"><b>Since you last looked</b>${lines}${fresh.length>3?`<div class="ln">+${fresh.length-3} more in Activity</div>`:''}<div class="acts2"><button class="sm" data-act="seen">Got it</button><button class="sm ghost" data-act="go" data-view="Activity">Activity</button></div></div>`);
@@ -318,10 +322,10 @@ function banners(){
   $('#banners').innerHTML=b.join('');
 }
 function renderTrays(){
-  $('#trayNote').innerHTML = V4() ? '<span class="muted">Slot 1–4 = tray 0–3</span>' : '';
+  $('#trayNote').innerHTML = V4() ? '<span class="muted">top to bottom</span>' : '';
   $('#trays').innerHTML=[0,1,2,3].map(t=>{
-    const s=V4()?rows.find(r=>isActive(r)&&trayOf(r)===t):null, head=`<div class="tb"><b>Slot ${t+1}</b><span>tray ${t}${s?` <button class="more" data-act="menu" data-id="${esc(s.id)}" aria-label="Spool menu">⋯</button>`:''}</span></div>`;
-    if(!s) return `<div class="tray empty" data-act="${V4()?'load':'v4'}" data-tray="${t}">${head}<div class="sw" style="width:34px;height:34px;margin:6px 0;background:transparent;border-style:dashed"></div><div class="nm muted">Empty tray</div><div class="last q">${V4()?'+ Load a spool':'needs the v4 script'}</div></div>`;
+    const s=V4()?rows.find(r=>isActive(r)&&trayOf(r)===t):null, head=`<div class="tb"><b>Slot ${t+1}</b><span>${s?`<button class="more" data-act="menu" data-id="${esc(s.id)}" aria-label="Spool menu">⋯</button>`:''}</span></div>`;
+    if(!s) return `<div class="tray empty" data-act="${V4()?'load':'v4'}" data-tray="${t}">${head}<div class="sw" style="width:34px;height:34px;margin:6px 0;background:transparent;border-style:dashed"></div><div class="nm muted">Empty</div><div class="last q">${V4()?'+ Load a spool':'needs the v4 script'}</div></div>`;
     const e=est(s), a=amountText(s,e), lu=lastUse(s);
     const g = e.known&&!e.zero ? `${a.main} <small>${e.m?'· ~'+e.m+' m':''}</small>` : e.zero ? `~0 g <small>(estimate)</small>` : `<span style="font-size:15px">${a.main}</span>`;
     const last = e.zero ? '<span class="warn">still printing? Mark empty or adjust</span>' : !e.known ? '<span class="warn">set a rough amount</span>' : lu ? `−${gfmt(lu.grams)} · ${esc(shortJob(lu.job_name))} · ${esc(fmtDate(uTime(lu)))}` : `<span>${esc(KIND[e.kind]||'')}</span>`;
@@ -330,14 +334,14 @@ function renderTrays(){
 }
 function attentionItems(){
   const out=[], act=rows.filter(isActive);
-  usage.filter(u=>u.status==='unmatched').forEach(u=>out.push({dot:'var(--accent)', t:`${gfmt(u.grams)} from tray ${esc(u.tray)} · which spool?`, s:`${esc(shortJob(u.job_name))} · ${esc(fmtDate(uTime(u)))}${u.note?' · '+esc(u.note):''}`, b:'Assign', a:`data-act="assignUsage" data-id="${esc(u.id)}"`}));
+  usage.filter(u=>u.status==='unmatched').forEach(u=>out.push({dot:'var(--accent)', t:`${gfmt(u.grams)} from ${esc(slotOfUsage(u.tray))} · which spool?`, s:`${esc(shortJob(u.job_name))} · ${esc(fmtDate(uTime(u)))}${u.note?' · '+esc(u.note):''}`, b:'Assign', a:`data-act="assignUsage" data-id="${esc(u.id)}"`}));
   act.forEach(r=>{ const e=est(r);
     if(e.zero) out.push({dot:'var(--red)', t:`${esc(shortName(r))} · ~0 g (estimate)`, s:'Still printing? Mark it empty when it really runs out, or adjust', b:'Check', a:`data-act="detail" data-id="${esc(r.id)}"`});
     else if(e.low) out.push({dot:'var(--red)', t:`${esc(shortName(r))} · ~${round(e.g)} g`, s:`Below ${e.thr.g} g${trayOf(r)!=null?` · Slot ${trayOf(r)+1}`:''}`, b:'Reorder', a:'data-act="go" data-view="Reorder"'});
     if(e.artefact) out.push({dot:'var(--amber)', t:`“${esc(shelfName(r))}” shows 0 g`, s:`Tare artefact (${esc(r.gross_g)} g reading − ${esc(r.tare_g)} g tare). Not confirmed empty`, b:'Check', a:`data-act="detail" data-id="${esc(r.id)}"`});
     else if(e.kind==='unknown') out.push({dot:'var(--amber)', t:`${esc(shortName(r))} · amount unknown`, s:`${num(r.remaining_g)===num(r.net_weight_g)?`Placeholder ${esc(r.net_weight_g)} g, never weighed`:'No amount set'}: pick ¾ / ½ / ¼`, b:'Set', a:`data-act="adjust" data-id="${esc(r.id)}"`});
     if(r.suspect_note) out.push({dot:'var(--amber)', t:esc(shortName(r)), s:esc(r.suspect_note), b:'Open', a:`data-act="detail" data-id="${esc(r.id)}"`});
-    if(V4() && String(r.slot||'').trim()) out.push({dot:'var(--muted)', t:`${esc(shortName(r))}: slot says “${esc(r.slot)}”`, s:'Trays are tracked now; this old text may be stale', b:'Fix', a:`data-act="fixSlot" data-id="${esc(r.id)}"`});
+    if(V4() && String(r.slot||'').trim()) out.push({dot:'var(--muted)', t:`${esc(shortName(r))}: slot says “${esc(r.slot)}”`, s:'Slots are tracked now; this old text may be stale', b:'Fix', a:`data-act="fixSlot" data-id="${esc(r.id)}"`});
   });
   const groups={}; act.forEach(r=>{ (groups[pkeyOf(r)]=groups[pkeyOf(r)]||[]).push(r); });
   Object.values(groups).filter(g=>g.length>1 && g.some(r=>{const e=est(r); return e.artefact||e.kind==='unknown';})).forEach(g=>out.push({dot:'var(--amber)', t:`${g.length} rows look like the same ${esc(title(g[0]))}`, s:'Possible duplicate. Look at the spool(s), then keep one and merge or retire the other', b:'Review', a:`data-act="dups" data-ids="${esc(g.map(r=>r.id).join(','))}"`}));
@@ -464,7 +468,7 @@ function renderReorder(){
 function usageLine(u, withSpool){
   const s=byId(u.spool_id), g=+u.grams||0, sign=g>=0?'−':'+';
   const who=withSpool?(s?esc(title(s)):u.status==='unmatched'?'<span class="q">Unmatched</span>':'(deleted spool)')+' · ':'';
-  const meta=[u.tray!==''&&u.tray!=null?'tray '+esc(u.tray):'', u.slicer_tool&&u.slicer_tool!==('T'+u.tray)?'sliced '+esc(u.slicer_tool):'', esc(u.source||''), u.outcome&&u.outcome!=='complete'&&u.outcome!=='adjust'?esc(u.outcome):'', u.status==='undone'?'undone':''].filter(Boolean).join(' · ');
+  const meta=[u.tray!==''&&u.tray!=null?esc(slotOfUsage(u.tray)):'', u.slicer_tool&&u.slicer_tool!==('T'+u.tray)?'sliced '+esc(u.slicer_tool):'', esc(u.source||''), u.outcome&&u.outcome!=='complete'&&u.outcome!=='adjust'?esc(u.outcome):'', u.status==='undone'?'undone':''].filter(Boolean).join(' · ');
   const btns = u.status==='applied' ? `<button class="sm ghost" data-act="undoUsage" data-id="${esc(u.id)}">Undo</button>${u.source!=='manual'?`<button class="sm ghost" data-act="assignUsage" data-id="${esc(u.id)}">Move</button>`:''}`
     : u.status==='unmatched' ? `<button class="sm" data-act="assignUsage" data-id="${esc(u.id)}">Assign</button><button class="sm ghost" data-act="undoUsage" data-id="${esc(u.id)}">Dismiss</button>` : '';
   return `<div class="h ${u.status==='undone'?'undone':''}"><div>${who}${esc(shortJob(u.job_name)||'Print')}<small>${u.started_at&&u.ended_at?`${esc(fmtDT(u.started_at))} → ${esc(fmtDT(u.ended_at))}`:esc(fmtDT(u.ended_at||u.created_at))}${meta?' · '+meta:''}</small>${u.note&&u.status!=='applied'?`<small>${esc(u.note)}</small>`:''}</div><div style="text-align:right"><span class="${g>=0?'neg':'pos'}">${sign}${gfmt(g)}</span><div>${btns}</div></div></div>`;
@@ -472,7 +476,7 @@ function usageLine(u, withSpool){
 function renderActivity(){
   const list=usage.slice().sort((a,b)=>String(uTime(b)).localeCompare(String(uTime(a))));
   $('#vActivity').innerHTML=`<div class="top"><div><b>Activity</b><div class="sub">Every deduction and adjustment, newest first</div></div></div>
-    ${!V4()?`<div class="banner">${V4_MSG}.</div>`:list.length?`<div class="card hist">${list.map(u=>usageLine(u,true)).join('')}</div>`:'<div class="empty-note">No prints recorded yet. The Fabrication bot posts one line per tray after each job.</div>'}`;
+    ${!V4()?`<div class="banner">${V4_MSG}.</div>`:list.length?`<div class="card hist">${list.map(u=>usageLine(u,true)).join('')}</div>`:'<div class="empty-note">No prints recorded yet. The Fabrication bot posts one line per slot after each job.</div>'}`;
 }
 function renderSheetSettings(){
   $('#sheetSettings').innerHTML = !sheetMode() ? '<div class="fine">Connect the Sheet to see its settings.</div>' : `<b>Sheet</b><div class="fine">Script version ${cap.v||'?'}${cap.v&&cap.v<4?` · <span class="warn">${V4_MSG}</span>`:''}</div>
@@ -577,7 +581,7 @@ function openTrayMenu(id){
 }
 function openLoad(t){
   if(needV4()) return;
-  pickSpool({title:`Load Slot ${t+1} (tray ${t})`, hint:'Pick the spool you put in. If another spool was in this tray it goes back to the shelf.', onPick:id=>{ closeSheet(); run({action:'assign_tray',id,tray:t}, `${shortName(byId(id))} → Slot ${t+1}`); }});
+  pickSpool({title:`Load Slot ${t+1}`, hint:'Pick the spool you put in. If another spool was in this slot it goes back to the shelf.', onPick:id=>{ closeSheet(); run({action:'assign_tray',id,tray:t}, `${shortName(byId(id))} → Slot ${t+1}`); }});
 }
 
 // ---------- usage actions ----------
@@ -585,7 +589,7 @@ function undoUsage(id){ const u=usage.find(x=>x.id===id); if(!u) return; if(need
   run({action:'undo_usage',id}, u.status==='unmatched'?'Dismissed':`Undone: ${gfmt(u.grams)} added back`); }
 function assignUsage(id){
   const u=usage.find(x=>x.id===id); if(!u||needV4()) return;
-  pickSpool({title:u.status==='unmatched'?`${gfmt(u.grams)} from tray ${u.tray}: which spool?`:`Move ${gfmt(u.grams)} to…`, hint:`${esc(shortJob(u.job_name))}${u.printer_material||u.printer_hex?` · printer reported ${esc([u.printer_material,u.printer_hex].filter(Boolean).join(' '))}`:''}${u.status==='unmatched'&&u.tray!==''?`<br>The spool you pick is also put in Slot ${+u.tray+1} for next time.`:''}`, exclude:u.status==='applied'?[u.spool_id]:[],
+  pickSpool({title:u.status==='unmatched'?`${gfmt(u.grams)} from ${slotOfUsage(u.tray)}: which spool?`:`Move ${gfmt(u.grams)} to…`, hint:`${esc(shortJob(u.job_name))}${u.printer_material||u.printer_hex?` · printer reported ${esc([u.printer_material,u.printer_hex].filter(Boolean).join(' '))}`:''}${u.status==='unmatched'&&u.tray!==''?`<br>The spool you pick is also put in Slot ${+u.tray+1} for next time.`:''}`, exclude:u.status==='applied'?[u.spool_id]:[],
     onPick:to=>{ closeSheet(); run({action:'move_usage',id,to_id:to,set_tray:u.status==='unmatched'}, `${gfmt(u.grams)} → ${shortName(byId(to))}`); }});
 }
 
@@ -671,15 +675,15 @@ function openAdd(){
 }
 function openFixSlot(id){
   const r=byId(id); if(!r||needV4()) return; const m=/tray\s*([0-3])/i.exec(r.slot||''), t=m?+m[1]:null;
-  openSheet(`<h3>Old slot text</h3><p>${esc(title(r))} says “${esc(r.slot)}”. Trays are tracked as Slot 1–4 now.</p>
-    ${t!=null?`<button class="p full" data-act="setTray" data-id="${esc(id)}" data-tray="${t}">It is in Slot ${t+1} (tray ${t}) now</button>`:''}
+  openSheet(`<h3>Old slot text</h3><p>${esc(title(r))} says “${esc(r.slot)}”. Slots 1–4 are tracked now.</p>
+    ${t!=null?`<button class="p full" data-act="setTray" data-id="${esc(id)}" data-tray="${t}">It is in Slot ${t+1} now</button>`:''}
     <button class="full" id="fsClr">It’s on the shelf: clear the text</button><button class="full ghost" data-close>Cancel</button>`, s=>{
     s.querySelector('#fsClr').onclick=()=>{ closeSheet(); run({action:'upsert',spool:{id,slot:''}}, 'Cleared'); };
   });
 }
 function openDups(ids){
   const list=ids.split(',').map(byId).filter(Boolean);
-  openSheet(`<h3>Possible duplicate</h3><p>These rows look like the same filament. Is there one physical spool or ${list.length}? Look at the spool (or the tray) and open the row that is wrong: set a rough amount, merge it into the right one, or retire it.</p>
+  openSheet(`<h3>Possible duplicate</h3><p>These rows look like the same filament. Is there one physical spool or ${list.length}? Look at the spool (or the slot) and open the row that is wrong: set a rough amount, merge it into the right one, or retire it.</p>
     <div class="list">${list.map(r=>{ const a=amountText(r); return `<div class="row" data-act="detail" data-id="${esc(r.id)}">${sw(r)}<div class="n"><div class="nm">${esc(title(r))}</div><small class="muted">${esc(r.id)}${r.last_weighed_at?' · weighed '+esc(fmtDate(r.last_weighed_at)):''}${trayOf(r)!=null?' · Slot '+(trayOf(r)+1):''}</small></div><div class="w">${a.main}<small>${a.sub}</small></div></div>`; }).join('')}</div>
     <button class="full ghost" data-close>Close</button>`);
 }
