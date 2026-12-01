@@ -128,6 +128,8 @@ dialog{border:1px solid var(--line);background:#1a1f26;color:var(--text);padding
 dialog::backdrop{background:rgba(0,0,0,.55)}
 dialog .grab{width:40px;height:4px;border-radius:2px;background:#444;margin:0 auto 12px}
 dialog h3{margin:0 0 6px;font-size:18px}dialog p{color:#c5cad3;margin:6px 0}
+.pairCard{margin-bottom:12px}
+input.pairCode{font-size:24px;letter-spacing:.18em;text-align:center;text-transform:uppercase;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;min-height:56px}
 .chk{display:flex;gap:10px;align-items:center;margin:8px 0;font-size:15px;min-height:44px;cursor:pointer}.chk input{width:22px;height:22px;accent-color:var(--accent)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
 .toast{position:fixed;left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));top:calc(env(safe-area-inset-top) + 10px);max-width:560px;margin:0 auto;background:#26303c;border:1px solid #3b4a5c;border-radius:14px;padding:12px;box-shadow:0 8px 24px rgba(0,0,0,.5);z-index:3000;font-size:15px;overflow-wrap:anywhere}
@@ -248,7 +250,8 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
   <section id="vActivity" hidden></section>
 
   <section id="vSettings" hidden>
-    <div class="top"><div><b>Settings</b><div class="sub">Stored only on this device. Scan the setup QR once, or paste the values.</div></div></div>
+    <div class="top"><div><b>Settings</b><div class="sub">Stored only on this device. Pair with a code from the Mac, scan the setup QR once, or paste the values.</div></div></div>
+    <div class="card pairCard"><b>Pair with code</b><div class="fine">Away from the Mac's screen? On the Mac run <code>node scripts/pair-code.mjs</code>, then type the 8-character code here. It fills in the values below.</div><button class="p full" id="sPair">Pair with code</button></div>
     <div class="setgrid">
     <div class="card">
       <label class="f">Google Sheet web app URL (Apps Script /exec)</label><input type="url" id="sSheet" placeholder="https://script.google.com/macros/s/.../exec" autocapitalize="off" autocorrect="off">
@@ -282,6 +285,9 @@ let cfg = LS.get('spoolshelf.v2', {});
 const cleanUrl = u => (u||'').trim().replace(/\/+$/,'');
 const sheetMode = () => !!cleanUrl(cfg.sheet);
 const safeUrl = u => /^https?:\/\//i.test(String(u||'')) ? String(u) : '';
+// Where "Pair with code" redeems a code: the Mac's public Funnel URL (not a secret;
+// the phone already uses it for label scans). The secret and Sheet URL come back from the Mac.
+const PAIR_DEFAULT_URL = 'https://josephs-macbook-pro.tail2246d5.ts.net:10000';
 const V4_MSG = 'Update the Sheet script to v4 for auto-deduct, Mark empty, and prices';
 
 // One-time setup from a QR/link: #setup=<base64url json>. The fragment never leaves the browser.
@@ -1067,6 +1073,38 @@ $('#sTest').onclick=async()=>{ const c=readSettings(), out=$('#testOut'); out.te
   if(c.proxy){ try{ const r=await fetch(c.proxy+'/health',{headers:{Authorization:'Bearer '+c.key}}); const j=await r.json(); L.push(r.ok?`AI proxy OK (model: ${j.splash})`:(r.status===401?'AI proxy reachable, but the secret is wrong':'AI proxy error '+r.status)); }catch{ L.push('AI proxy unreachable (only needed for scanning labels): is the Mac awake and the tunnel running?'); } }
   out.innerHTML=L.map(esc).join('<br>'); };
 $('#sReset').onclick=()=>{ if(confirm('Forget the proxy secret and URLs on this device? Your Sheet is not touched.')){ localStorage.removeItem('spoolshelf.v2'); cfg={}; fillSettings(); checkAI(); loadAll(); } };
+// ---------- pair with a short code ----------
+const PAIR_ALPHA = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+const pairFormat = v => { const c=[...String(v).toUpperCase()].filter(ch=>PAIR_ALPHA.includes(ch)).join('').slice(0,8); return c.length>4?c.slice(0,4)+'-'+c.slice(4):c; };
+function openPair(){
+  openSheet(`<h3>Pair with code</h3><p class="fine">On the Mac run <code>node scripts/pair-code.mjs</code>. Type the code it shows (valid 15 minutes, works once).</p>
+    <input type="text" id="pcCode" class="pairCode" inputmode="text" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="9" placeholder="XXXX-XXXX" aria-label="Pairing code">
+    <div id="pcErr" class="fine warn" role="alert" style="min-height:18px;margin-top:6px"></div>
+    <button class="p full" id="pcGo" disabled>Pair</button><button class="full ghost" data-close>Cancel</button>`, s=>{
+    const inp=s.querySelector('#pcCode'), go=s.querySelector('#pcGo'), err=s.querySelector('#pcErr');
+    inp.oninput=()=>{ inp.value=pairFormat(inp.value); go.disabled=inp.value.length!==9; err.textContent=''; };
+    inp.onkeydown=e=>{ if(e.key==='Enter'&&!go.disabled){ e.preventDefault(); go.click(); } };
+    go.onclick=async()=>{
+      if((cfg.sheet||cfg.key||cfg.proxy) && !confirm('This device is already set up. Replace its settings with the ones from the Mac?')) return;
+      go.disabled=true; go.textContent='Pairing…'; err.textContent='';
+      const fail=m=>{ err.textContent=m; go.textContent='Pair'; go.disabled=inp.value.length!==9; };
+      let r;
+      try{ r=await fetch(PAIR_DEFAULT_URL+'/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:inp.value}),cache:'no-store'}); }
+      catch{ return fail("Can't reach your Mac. Check that it's awake, online, and the SpoolShelf proxy is running (scripts/start.sh)."); }
+      if(r.status===429) return fail('Too many wrong tries. Wait 15 minutes, then make a new code on the Mac.');
+      if(r.status===404||r.status===401) return fail('That code is wrong, expired, or already used. Make a new one on the Mac and try again.');
+      let j=null; try{ j=await r.json(); }catch{}
+      const o=j&&j.ok&&j.setup;
+      if(!r.ok||!o||!/^https:\/\//.test(o.p||'')||!o.k) return fail(r.ok?'The Mac sent an unexpected reply. Try a new code.':`The Mac answered with an error (${r.status}). Try again.`);
+      cfg={...cfg,proxy:cleanUrl(o.p),key:String(o.k),sheet:/^https:\/\//.test(o.s||'')?cleanUrl(o.s):cfg.sheet}; LS.set('spoolshelf.v2',cfg);
+      closeSheet(); if(view==='Settings') fillSettings();
+      toast('Paired. This phone is connected.','ok');
+      await checkAI(); await loadAll();
+    };
+    setTimeout(()=>inp.focus(),50);
+  });
+}
+$('#sPair').onclick=openPair;
 async function checkAI(){
   if(!cfg.proxy||!cfg.key){ pill($('#pillAI'),'AI scan: not set up','warn'); return; }
   try{ const r=await fetch(cleanUrl(cfg.proxy)+'/health',{headers:{Authorization:'Bearer '+cfg.key},cache:'no-store'}); if(r.status===401) return pill($('#pillAI'),'AI: wrong secret','bad'); const j=await r.json(); pill($('#pillAI'), j.splash==='ready'?'AI scan: ready':'AI: model '+j.splash, j.splash==='ready'?'ok':'warn'); }catch{ pill($('#pillAI'),'AI scan: Mac offline','bad'); }
@@ -1076,7 +1114,7 @@ async function checkAI(){
   try{ const d=await (await fetch('data/spooldata.json?v=4')).json(); SS.init(d); $('#attrib').textContent=d.attribution||''; }catch(e){ console.warn('no spool data',e); }
   window.__ss={rows:()=>rows,cap:()=>cap,usage:()=>usage,offers:()=>offers,products:()=>products};
   show(view,true); checkAI(); await loadAll();
-  if(!cfg.sheet) setTimeout(()=>{ if(!cfg.sheet) toast('First time? Open Settings or scan the setup QR','',6000); },800);
+  if(!cfg.sheet) setTimeout(()=>{ if(!cfg.sheet) toast('First time? Pair with a code from the Mac, scan the setup QR, or paste the values in Settings','',8000,[{label:'Pair with code',fn:openPair},{label:'Settings',fn:()=>show('Settings')}]); },800);
 })();
 </script>
 </body>

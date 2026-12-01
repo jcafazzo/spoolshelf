@@ -1,6 +1,7 @@
 // SpoolShelf auth proxy: a tiny gate in front of Splash (Inkling 2 Mini).
-// Only one endpoint is reachable from outside: POST /v1/chat/completions, and
-// only with the shared secret. Everything else is 404. No npm dependencies.
+// Reachable from outside: POST /v1/chat/completions and GET /health (both need the
+// shared secret), and POST /pair (no secret: redeems a one-time pairing code).
+// POST /pair/create is loopback-only (the Mac's own CLI). Everything else is 404. No npm dependencies.
 //
 // Run with node@22:  /opt/homebrew/opt/node@22/bin/node proxy.mjs
 import http from 'node:http';
@@ -8,11 +9,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { createStore, createLimiter, isLocalCreate, formatCode } from './pair.mjs';
 
 const HOME = os.homedir();
 const CONFIG_DIR = process.env.SPOOLSHELF_DIR || path.join(HOME, '.spoolshelf');
 const SECRET_FILE = process.env.SPOOLSHELF_SECRET_FILE || path.join(CONFIG_DIR, 'proxy-secret.txt');
 const CONFIG_FILE = path.join(CONFIG_DIR, 'config.json');
+const EXEC_URL_FILE = path.join(CONFIG_DIR, 'exec-url.txt');
+const PAIR_FILE = path.join(CONFIG_DIR, 'pair-pending.json');
 
 const cfg = {
   listenHost: '127.0.0.1',
@@ -139,6 +143,45 @@ async function callSplashWithWarmup(payload) {
   }
 }
 
+// ---------- pairing ----------
+const pairStore = createStore({ file: PAIR_FILE });
+const pairFails = createLimiter({ max: 5, windowMs: 15 * 60 * 1000 });
+const PAIR_FAIL = { error: 'invalid or expired code' }; // same for unknown / expired / used / wrong
+
+// Same {p, k, s} as scripts/make-setup-qr.sh, read fresh from ~/.spoolshelf at create time.
+function setupPayload() {
+  const conf = fs.existsSync(CONFIG_FILE) ? JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')) : {};
+  if (!conf.publicUrl) throw Object.assign(new Error('publicUrl missing from config.json'), { status: 500 });
+  const out = { p: conf.publicUrl, k: secret };
+  let s = '';
+  try { s = fs.readFileSync(EXEC_URL_FILE, 'utf8').trim(); } catch {}
+  if (!s && conf.sheetUrl) s = String(conf.sheetUrl).trim();
+  if (s) out.s = s;
+  return out;
+}
+
+async function handlePair(req, res, url, cors, key) {
+  if (url.pathname === '/pair/create') {
+    if (!isLocalCreate({ remoteAddress: req.socket.remoteAddress, headers: req.headers })) {
+      log('pair create refused', key);
+      return send(res, 403, { error: 'forbidden' });
+    }
+    await readBody(req, 4096);
+    const payload = setupPayload();
+    const { code, expires_at } = pairStore.create(payload);
+    log('pair create', 'expires', expires_at, payload.s ? '(with sheet)' : '(no sheet)');
+    return send(res, 200, { ok: true, code: formatCode(code), expires_at });
+  }
+  // POST /pair: public, no Bearer.
+  if (pairFails.blocked(key)) return send(res, 429, { error: 'too many tries, wait 15 minutes' }, cors);
+  let code = '';
+  try { code = String(JSON.parse((await readBody(req, 1024)).toString('utf8') || '{}').code || ''); } catch {}
+  const setup = pairStore.redeem(code);
+  if (!setup) { pairFails.note(key); noteFail(key); log('pair fail', key); return send(res, 404, PAIR_FAIL, cors); }
+  log('pair ok', key);
+  return send(res, 200, { ok: true, setup }, cors);
+}
+
 let inflight = 0;
 const MAX_INFLIGHT = 2;
 
@@ -152,6 +195,8 @@ const server = http.createServer(async (req, res) => {
 
     const key = clientKey(req);
     if (throttled(key)) return send(res, 429, { error: 'too many failed attempts, wait a minute' }, cors);
+
+    if (req.method === 'POST' && (url.pathname === '/pair' || url.pathname === '/pair/create')) return await handlePair(req, res, url, cors, key);
 
     const isHealth = req.method === 'GET' && url.pathname === '/health';
     const isChat = req.method === 'POST' && url.pathname === '/v1/chat/completions';

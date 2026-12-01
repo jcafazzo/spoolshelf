@@ -29,9 +29,11 @@ Nothing sensitive is in this repo: the proxy secret lives in `~/.spoolshelf/prox
 | `data/spooldata.json` | Densities and the (now history-only) spool-weight table. |
 | `apps-script/Code.gs` | Google Apps Script v4 (see *Sheet API* below). |
 | `scripts/seed-prices-2026-12-01.mjs` | Dry-run by default: the only prices fetched for the review (REVIEW.md §5.2) as a `prices` payload. |
-| `proxy/proxy.mjs` | The auth proxy for label scanning (node 22, no dependencies). |
+| `proxy/proxy.mjs` | The auth proxy for label scanning and phone pairing (node 22, no dependencies). |
+| `proxy/pair.mjs` | One-time pairing codes: generation, hashed + encrypted store, rate limit, localhost check. |
 | `scripts/start.sh` `stop.sh` `status.sh` `make-setup-qr.sh` | Proxy/tunnel control and the one-time setup QR. |
-| `tests/` | `test-lib.mjs`, `test-codegs.mjs` + `test-codegs-v4.mjs` (mock sheet). |
+| `scripts/pair-code.mjs` | Prints a short one-time pairing code for the phone (see *Pair with code*). |
+| `tests/` | `test-lib.mjs`, `test-codegs.mjs` + `test-codegs-v4.mjs` (mock sheet), `test-photo-estimate.mjs`, `test-pair.mjs`, `e2e-pair.mjs`. |
 
 ## The home screen
 
@@ -130,8 +132,18 @@ You can edit the Sheet by hand; columns are matched by header name.
 ## One-time setup
 
 1. **Sheet web app (Google).** Open the Apps Script project "SpoolShelf Sheet API (Apps Script)" in Google Drive (or paste `apps-script/Code.gs` into *Extensions > Apps Script* on the sheet). Click **Deploy > New deployment > Web app**, *Execute as: Me*, *Who has access: Anyone*, **Deploy**, approve the permission prompt, and copy the **Web app URL** (ends in `/exec`). That URL is the only credential for the Sheet API: keep it private.
-2. **Phone setup.** On the Mac run `scripts/make-setup-qr.sh "<web app URL>"`, open `~/.spoolshelf/setup-qr.png` and scan it with the iPhone camera. The page opens, saves the proxy URL, secret and Sheet URL in Safari's localStorage and strips them from the address bar. (Or open the Settings tab and paste the values by hand.)
+2. **Phone setup.** On the Mac run `scripts/make-setup-qr.sh "<web app URL>"`, open `~/.spoolshelf/setup-qr.png` and scan it with the iPhone camera. The page opens, saves the proxy URL, secret and Sheet URL in Safari's localStorage and strips them from the address bar. (Or use **Pair with code** below, or open the Settings tab and paste the values by hand.)
 3. Add the page to your Home Screen (Share > Add to Home Screen) if you like.
+
+### Pair with code (no QR, no Apps Script deploy)
+
+For when you can't scan the QR (away from the Mac's screen). It uses the proxy you already run, not Apps Script, so nothing needs redeploying.
+
+1. On the Mac (proxy running): `node scripts/pair-code.mjs`. It prints something like `Pairing code: AB3K-T9RQ` and when it expires (America/Toronto). It never prints the proxy URL, secret or Sheet URL.
+2. On the phone: open https://jcafazzo.github.io/spoolshelf/ → **Settings → Pair with code** (also offered on the first-visit toast), type the code, **Pair**. If the phone already has settings it asks before replacing them.
+3. The phone gets the same `{p, k, s}` as the setup QR (proxy URL, proxy secret, Sheet `/exec` URL), saves it like `#setup=` does, and reconnects: "Paired. This phone is connected."
+
+How it works: the page POSTs the code to the Mac's public Funnel URL (baked into `index.html` as `PAIR_DEFAULT_URL`; it is the same URL the phone already uses for label scans and is not a secret) at `/pair`. Codes are 8 characters from `23456789ABCDEFGHJKMNPQRSTUVWXYZ` (no 0/O/1/I/L; ~40 bits), expire after **15 minutes**, work **once**, and a new code cancels the previous one. Wrong / expired / used codes all get the same `404 invalid or expired code`. After 3 wrong tries the current code is burned; each address gets 5 failed tries per 15 minutes (then 429), on top of the proxy's existing lock-out. The pending code is stored in `~/.spoolshelf/pair-pending.json` (mode 0600) only as a scrypt-derived verifier, with the payload AES-256-GCM-encrypted under a key derived from the code; the log records only `pair create` / `pair ok` / `pair fail`. If the Funnel hostname ever changes, update `PAIR_DEFAULT_URL`.
 
 ## Running it (Mac)
 
@@ -154,11 +166,12 @@ The proxy does not start by itself after a reboot or logout: run `scripts/start.
 ## Security model
 
 - Splash is never exposed: the Funnel points at the proxy only.
-- The proxy accepts one data endpoint, `POST /v1/chat/completions`, and `GET /health`; everything else is 404.
-- Every call needs `Authorization: Bearer <secret>` (compared in constant time). Ten failed attempts per minute per address trigger a 429 lock-out.
+- The proxy's public routes are `POST /v1/chat/completions` and `GET /health` (both need the secret) and `POST /pair` (no secret; redeems a one-time pairing code, see *Pair with code*); everything else is 404.
+- `POST /pair/create` mints a code and is **loopback-only**: it needs a 127.0.0.1/::1 socket, a `127.0.0.1`/`localhost` Host, and no forwarding or browser headers (`X-Forwarded-*`, `Forwarded`, `Tailscale-*`, `Origin`, `Sec-Fetch-Site`). Funnel traffic also arrives from 127.0.0.1, so it is told apart by those headers and its ts.net Host, and is refused.
+- Every call except `/pair` needs `Authorization: Bearer <secret>` (compared in constant time). Ten failed attempts per minute per address trigger a 429 lock-out.
 - The request is rebuilt from an allow-list: fixed model, no streaming, no tools, `max_tokens` capped at 4000, `reasoning_effort` low/minimal, images only as `data:` URLs (so the proxy can't be used to fetch URLs), max 8 MB.
 - CORS is limited to `https://jcafazzo.github.io` (edit `allowedOrigins` in `~/.spoolshelf/config.json`).
-- Rotate the secret: write a new one to `~/.spoolshelf/proxy-secret.txt` (`openssl rand -hex 32`), run `stop.sh && start.sh`, rescan the QR.
+- Rotate the secret: write a new one to `~/.spoolshelf/proxy-secret.txt` (`openssl rand -hex 32`), run `stop.sh && start.sh`, rescan the QR (or pair with a new code).
 - The Apps Script URL is a capability link: anyone holding it can read and edit the inventory.
 - The Fabrication bot's actions (`usage`, `prices`) additionally need `BOT_TOKEN` (Script properties, compared in constant time), so a stray POST cannot deduct filament or write prices, and the bot's access can be rotated without re-pairing the phone. The URL is still the main credential.
 - Nothing in the app or the bot buys anything: no stored logins, payment details or affiliate tags; other stores are plain links.
@@ -174,4 +187,6 @@ The proxy does not start by itself after a reboot or logout: run `scripts/start.
 - `node tests/test-lib.mjs [rows.json]`: maths, product keys, thresholds, estimates, ASIN/cart links, landed cost and the 15% rule (and that `Code.gs` applies the same rule).
 - `node tests/test-photo-estimate.mjs`: photo estimate maths (annulus area: full / empty / half-area point, hub ≥ winding = 0, clamping), reel presets, confidence downgrades, parsing of garbage / partial / out-of-range model JSON, capacity chips, and that unusable photos never produce a number.
 - `node tests/test-codegs.mjs`: runs `Code.gs` against an in-memory sheet that starts as a v2 sheet: the v3 cases (migrate, upsert, weigh, move, merge, delete, batch) and then `tests/test-codegs-v4.mjs` (bot token, usage applied/duplicate/undo/unmatched/negative, move, thresholds, set_status round trip, exclusive trays, adjust, restock, prices newer-wins / failed-keeps-price / 15% rule with and without shipping, currency and pack-size mismatch). Price fixtures use only the figures in REVIEW.md §5.2.
+- `node tests/test-pair.mjs`: pairing codes: alphabet/format/entropy, expiry, one-time, a new code replaces the old, burn after 3 failures, 0600 file without the raw code or payload, then a throwaway proxy on a random 127.0.0.1 port with dummy p/k/s: existing routes still need the secret, CORS preflight, `/pair/create` refused with spoofed X-Forwarded-For / Funnel headers / ts.net Host / Origin, identical generic errors, no secrets in error bodies or the log, the per-address rate limit, and the CLI (including its exit code when the proxy is down).
+- `node tests/e2e-pair.mjs`: headless Chrome + the real page + a throwaway proxy (dummy values; Google requests are answered locally) at 390 and 820 px: the Settings card and first-visit toast, code formatting, 44 px targets, no horizontal scroll, wrong / re-used code and Mac-unreachable errors, confirm before replacing, settings saved and the success toast.
 - `tests/e2e.mjs`, `tests/e2e3.mjs`: the v3 headless-Chrome tests (scale reading, weigh-in UI). They describe the v3 UI and are kept for reference; they are not updated for v4.
